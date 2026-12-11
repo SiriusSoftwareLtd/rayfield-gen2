@@ -22,6 +22,7 @@ type SettingsWindow = {
         haptics: boolean,
         showProfile: boolean,
         usageAnalytics: boolean,
+        liquidGlass: boolean?,
     },
 }
 
@@ -33,6 +34,7 @@ type DecodedSettings = {
     haptics: unknown?,
     showProfile: unknown?,
     usageAnalytics: unknown?,
+    liquidGlass: unknown?,
 }
 
 function persistenceSettings.getSettingsPath(): (string, string)
@@ -53,6 +55,7 @@ function persistenceSettings.saveSettings(window: SettingsWindow): boolean
         haptics = window.settings.haptics,
         showProfile = window.settings.showProfile,
         usageAnalytics = window.settings.usageAnalytics,
+        liquidGlass = window.settings.liquidGlass,
     }
 
     local ok, encoded = pcall(variables.httpService.JSONEncode, variables.httpService, data)
@@ -146,6 +149,10 @@ function persistenceSettings.loadSettings(window: SettingsWindow): boolean
     end
     if type(settings.usageAnalytics) == "boolean" then
         window.settings.usageAnalytics = settings.usageAnalytics
+    end
+
+    if type(settings.liquidGlass) == "boolean" then
+        window.settings.liquidGlass = settings.liquidGlass
     end
 
     return true

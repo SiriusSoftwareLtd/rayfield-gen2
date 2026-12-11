@@ -31,6 +31,7 @@ local window = Rayfield:CreateWindow({
     -- See https://docs.sirius.menu/rayfield-gen2/heartbeat
     -- heartbeat = "https://www.sentivel.com/api/heartbeat/<your token>",
     subtitle = "Rayfield Gen2",
+    theme = "liquidglass", -- the glass look of this fork; try "default" for the original
     translations = translations,
     sidebarLayout = true, -- flip this for tabs across the top instead of down the left
     configuration = {

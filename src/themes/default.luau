@@ -82,4 +82,10 @@ return {
 
     ErrorColor = Color3.fromRGB(185, 50, 50),
     ErrorStrokeColor = Color3.fromRGB(240, 75, 75),
+
+    -- Glass effect (liquid glass fork). Neutral here, so the default look is unchanged.
+    WindowTransparency = 0, -- how see-through the window body is (0 = solid)
+    GlassBlur = 0, -- BlurEffect size on the 3D scene behind the menu (0 = off)
+    GlassSheenTransparency = 1, -- soft highlight across the top half (1 = hidden)
+    GlassRimTransparency = 1, -- bright inner rim around the window (1 = hidden)
 }

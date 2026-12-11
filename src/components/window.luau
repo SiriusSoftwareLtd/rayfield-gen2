@@ -353,6 +353,52 @@ function Window.new(properties)
         Parent = self.main,
     }, { Color = { "WindowColor", functions.toColorSequence } })
 
+    -- Liquid glass: a soft sheen over the top half and a bright rim. Both stay hidden unless the
+    -- theme turns them on, so the other themes look the same as before.
+    self.glassSheen = self:Create("Frame", {
+        Name = "GlassSheen",
+        BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+        BorderSizePixel = 0,
+        Size = UDim2.fromScale(1, 0.5),
+        ZIndex = 1,
+
+        Parent = self.main,
+    }, { BackgroundTransparency = "GlassSheenTransparency" })
+
+    self:Create("UICorner", {
+        Parent = self.glassSheen,
+    }, { CornerRadius = "CornerRoundness" })
+
+    self:Create("UIGradient", {
+        Rotation = 90,
+        Transparency = NumberSequence.new({
+            NumberSequenceKeypoint.new(0, 0),
+            NumberSequenceKeypoint.new(1, 1),
+        }),
+
+        Parent = self.glassSheen,
+    })
+
+    self.glassRim = self:Create("UIStroke", {
+        Color = Color3.fromRGB(255, 255, 255),
+        Thickness = 1.5,
+        ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+
+        Parent = self.main,
+    }, { Transparency = "GlassRimTransparency" })
+
+    -- brightest at the top edge, fading down the sides, like light catching the lip of glass
+    self:Create("UIGradient", {
+        Rotation = 90,
+        Transparency = NumberSequence.new({
+            NumberSequenceKeypoint.new(0, 0),
+            NumberSequenceKeypoint.new(0.5, 0.6),
+            NumberSequenceKeypoint.new(1, 0.9),
+        }),
+
+        Parent = self.glassRim,
+    })
+
     -- Bottom fade - gradient overlay so elements scroll out softly at the base of the content.
     -- Sized and anchored to whatever the layout gives the content: the full window under top
     -- tabs, the card alone beside a sidebar.
@@ -519,6 +565,15 @@ function Window.new(properties)
 
     -- Shadow (Transparency 1 here, tweened to 0.6 on show)
     self.windowShadow = self:CreateGlow(self.main, "ShadowColor", 20, 1)
+
+    -- Liquid glass blur. Roblox blurs the whole 3D scene behind the screen, not only the area
+    -- behind this window, so it runs only while the window is open (see _syncGlass).
+    self.glassBlur = Instance.new("BlurEffect")
+    self.glassBlur.Name = "RayfieldGlassBlur"
+    self.glassBlur.Size = 0
+    self.glassBlur.Enabled = false
+    self.glassBlur.Parent = game:GetService("Lighting")
+    table.insert(self.instances, self.glassBlur)
 
     -- Elements Preparation
 
@@ -688,6 +743,7 @@ function Window.new(properties)
     self.unloaded = false
     self.minimised = false
     self.hidden = true
+    self:_syncGlass(false)
     self.animating = false
     self._revealing = false
     self.hasShownOnce = false
@@ -695,6 +751,7 @@ function Window.new(properties)
 
     -- saved settings land after the rail was built against the defaults, so let it settle again
     self:LoadSettings()
+    self:_applyGlassSetting()
     if self.layout.mode == "sidebar" then
         sidebar.reflowProfile(self)
         sidebar.setSubtitle(self, self.profileText)
@@ -752,6 +809,47 @@ function Window:_syncLiveAnimation()
     end)
 end
 
+-- Liquid glass: the scene blur follows the theme and only runs while the window is open. A live
+-- ChangeTheme also eases the body's see-through level to the new theme's WindowTransparency; the
+-- open/close paths set that themselves, so they skip it while animating.
+function Window:_syncGlass(animate)
+    local blur = self.glassBlur
+    if not blur or self.unloaded then
+        return
+    end
+
+    local strength = self.theme.GlassBlur or 0
+    local info = TweenInfo.new(0.6, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+
+    blur.Enabled = (not self.hidden) and strength > 0
+    if animate then
+        variables.tweenService:Create(blur, info, { Size = strength }):Play()
+    else
+        blur.Size = strength
+    end
+
+    if not self.hidden and not self.animating and self.main.Visible then
+        variables.tweenService
+            :Create(self.main, info, { BackgroundTransparency = self.theme.WindowTransparency or 0 })
+            :Play()
+    end
+end
+
+-- Whether the window currently wears the liquid glass look (the glass keys are non-zero).
+function Window:_isLiquidGlass()
+    return (self.theme.GlassBlur or 0) > 0
+end
+
+-- Liquid glass switch: once the player has picked a look, their choice wins over the theme the
+-- developer passed in and is kept between sessions. Until then the developer's theme stands.
+function Window:_applyGlassSetting()
+    local wanted = self.settings.liquidGlass
+    if wanted == nil or wanted == self:_isLiquidGlass() then
+        return
+    end
+    self:ChangeTheme(if wanted then "liquidglass" else "default")
+end
+
 function Window:ChangeTheme(theme)
     -- A named theme fully switches: resolve against default so keys it omits reset rather than
     -- lingering from the previous theme. A partial table just overrides the keys it names.
@@ -795,6 +893,7 @@ function Window:ChangeTheme(theme)
     end
 
     self:_syncLiveAnimation()
+    self:_syncGlass(true)
 end
 
 function Window:_refreshElementThemes()
@@ -1168,6 +1267,7 @@ function Window:Hide()
     self.animating = true
     self._revealing = true
     self.hidden = true
+    self:_syncGlass(false)
     self.collapsedInteract.Visible = false -- re-shown once the collapse settles, below
 
     -- closing while minimised closes properly rather than leaving a stale minimised state -
@@ -1749,6 +1849,20 @@ function Window:_buildSettingsUI()
         end,
     })
 
+    self.rfSettings:CreateSection({ name = "Appearance" })
+
+    self.rfSettings:CreateToggle({
+        name = "Liquid glass",
+        description = "Frosted, see-through look with the scene blurred behind the menu. "
+            .. "Off switches to the original look.",
+        value = if self.settings.liquidGlass ~= nil then self.settings.liquidGlass else self:_isLiquidGlass(),
+        callback = function(state)
+            self.settings.liquidGlass = state
+            self:ChangeTheme(if state then "liquidglass" else "default")
+            self:SaveSettings()
+        end,
+    })
+
     self.rfSettings:CreateSection({ name = "Window" })
 
     -- only the sidebar layout has somewhere to put a profile, so only it offers the switch
@@ -2132,6 +2246,7 @@ function Window:Show()
     end
 
     self.hidden = false
+    self:_syncGlass(true)
     self.minimised = false
 
     -- a ChangeTheme landed while we were collapsed; apply it before anything fades back in
@@ -2257,7 +2372,7 @@ function Window:_firstShow()
         :Create(
             self.main,
             TweenInfo.new(1, Enum.EasingStyle.Exponential, Enum.EasingDirection.InOut),
-            { BackgroundTransparency = 0, Size = self.size }
+            { BackgroundTransparency = self.theme.WindowTransparency or 0, Size = self.size }
         )
         :Play()
     task.wait(0.85) -- let the frame actually read as a window before anything shows on top of it
