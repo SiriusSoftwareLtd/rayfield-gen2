@@ -96,6 +96,7 @@ function Tab.new(window, properties)
         ScrollingDirection = Enum.ScrollingDirection.Y,
 
         LayoutOrder = self.customOrder or 0,
+        Visible = self.window.elementsLayout ~= nil,
 
         Parent = self.window.elements,
     })

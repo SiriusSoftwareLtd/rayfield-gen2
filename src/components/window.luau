@@ -559,6 +559,7 @@ function Window.new(properties)
     end
 
     self.elementsLayout = self:Create("UIPageLayout", {
+        Animated = true,
         Padding = UDim.new(0, 0),
         FillDirection = self.layout.pageDirection,
         VerticalAlignment = Enum.VerticalAlignment.Center,
@@ -2022,6 +2023,9 @@ end
 function Window:_setContentVisible(visible)
     self.elements.Visible = visible
     self.tabList.Visible = visible
+    if visible and self.selectedTab then
+        self:_jumpTo(self.selectedTab.tabPage)
+    end
     if self.sidebar then
         self.sidebar.Visible = visible
     end
@@ -2437,14 +2441,71 @@ function Window:Set(flag, value)
     return true
 end
 
--- Jump to a tab by handle, name, or its page instance. No-ops on an unknown tab rather
--- than handing JumpTo something it cant resolve.
--- Move the page view only. Tab:Select owns the selection state and the pill, and calls this
--- for the scroll; nothing else should jump pages without going through it.
+-- Move the page view only. Tab:Select owns the selection state and the pill.
 function Window:_jumpTo(page)
-    if page then
-        self.elementsLayout:JumpTo(page)
+    if not page then
+        return
     end
+
+    local function showPageDirectly()
+        for _, child in self.elements:GetChildren() do
+            if child:IsA("ScrollingFrame") then
+                child.Position = UDim2.fromScale(0.5, 0.5)
+                child.Visible = child == page
+            end
+        end
+    end
+
+    local layout = self.elementsLayout
+    if not layout then
+        showPageDirectly()
+        return
+    end
+
+    local request = (self._pageRequest or 0) + 1
+    self._pageRequest = request
+    local function isPending()
+        return not self.unloaded
+            and self._pageRequest == request
+            and page.Parent == self.elements
+            and self.elements.Visible
+            and not self.hidden
+    end
+
+    local function pageIsInView()
+        if layout.CurrentPage ~= page then
+            return false
+        end
+        local containerCenter = self.elements.AbsolutePosition + self.elements.AbsoluteSize / 2
+        local pageCenter = page.AbsolutePosition + page.AbsoluteSize / 2
+        return (pageCenter - containerCenter).Magnitude <= 2
+    end
+
+    pcall(layout.JumpTo, layout, page)
+    if not isPending() then
+        return
+    end
+
+    task.delay(layout.TweenTime + 0.1, function()
+        if not isPending() or pageIsInView() then
+            return
+        end
+
+        local animated = layout.Animated
+        layout.Animated = false
+        pcall(layout.JumpTo, layout, page)
+        layout.Animated = animated
+
+        -- Let Roblox apply the unanimated layout before falling back for this window.
+        task.delay(0.1, function()
+            if not isPending() or pageIsInView() then
+                return
+            end
+            self:DestroySubtree(layout)
+            self.elementsLayout = nil
+            showPageDirectly()
+        end)
+    end)
 end
 
 -- Go to a tab, by name or by the tab itself. Routes through Tab:Select so the selection,

@@ -443,6 +443,53 @@ return function()
             expect(w.selectedTab).to.equal(settings)
         end)
 
+        it("retries a stalled page transition without animation", function()
+            local w = makeWindow()
+            local home = w:CreateTab({ name = "Home" })
+            w:Show()
+            w.settingsAction.callback()
+
+            local layout = w.elementsLayout
+            local jumpTo = layout.JumpTo
+            layout.JumpTo = function(self, page)
+                if not self.Animated then
+                    jumpTo(self, page)
+                end
+            end
+
+            home.topbarItemInteract.MouseButton1Click:Fire()
+            expect(layout.CurrentPage).to.equal(home.tabPage)
+            expect(layout.Animated).to.equal(true)
+            expect(w.elementsLayout).to.equal(layout)
+        end)
+
+        it("shows pages directly if the layout reports a jump but leaves the page offscreen", function()
+            local w = makeWindow()
+            local home = w:CreateTab({ name = "Home" })
+            w:Show()
+            w.settingsAction.callback()
+
+            home.tabPage.AbsolutePosition = Vector2.new(0, 300)
+            home.topbarItemInteract.MouseButton1Click:Fire()
+
+            expect(w.elementsLayout).to.equal(nil)
+            expect(home.tabPage.Visible).to.equal(true)
+            expect(home.tabPage.Position).to.equal(UDim2.fromScale(0.5, 0.5))
+            expect(w.rfSettings.tabPage.Visible).to.equal(false)
+
+            local late = w:CreateTab({ name = "Late" })
+            expect(late.tabPage.Visible).to.equal(false)
+            w.searchAction.callback()
+            expect(w.searchPage.Visible).to.equal(true)
+            expect(home.tabPage.Visible).to.equal(false)
+            w.settingsAction.callback()
+            expect(w.searchPage.Visible).to.equal(false)
+            expect(w.rfSettings.tabPage.Visible).to.equal(true)
+            late.topbarItemInteract.MouseButton1Click:Fire()
+            expect(w.rfSettings.tabPage.Visible).to.equal(false)
+            expect(late.tabPage.Visible).to.equal(true)
+        end)
+
         it("shows, hides, searches, and creates transient surfaces", function()
             local w = makeWindow({
                 name = "Surface Window",
