@@ -11,6 +11,7 @@ Toggle.__type = "Toggle"
 
 -- Utility
 local utility = script.Parent.Parent.utility
+local valueEvents = require(utility.valueEvents)
 
 -- Variables
 local variables = require(utility.variables)
@@ -152,6 +153,7 @@ function Toggle:_performToggle()
     self:_animateIndicator()
     self.window:_siaUsed(self, if self.value then "on" else "off", self.value)
 
+    valueEvents.changed(self)
     self.window:_runGuarded(self, self.callback, self.value)
     self.window:_persist(self)
 end
@@ -510,6 +512,7 @@ function Toggle:Set(value, skipCallback)
     end
 
     -- fire even when unchanged: config load calls Set and relies on the callback to apply
+    valueEvents.changed(self, skipCallback)
     if not skipCallback then
         self.window:_runGuarded(self, self.callback, self.value)
         self.window:_persist(self) -- skipCallback means apply quietly, so dont autosave either

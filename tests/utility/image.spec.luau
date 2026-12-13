@@ -109,6 +109,19 @@ return function()
             expect(image.pending[321]).never.to.be.ok()
         end)
 
+        it("ignores a late download after a replacement or clear", function()
+            variables.secureMode = true
+            local instance: any = { Parent = {} }
+            image.assign(instance, "Image", 321)
+            image.assign(instance, "HoverImage", 321)
+            image.assign(instance, "Image", "rbxasset://new.png")
+            image.assign(instance, "HoverImage", nil)
+            image.rewrites[321] = "rbxasset://old.png"
+            imageCache.onCached(321)
+            expect(instance.Image).to.equal("rbxasset://new.png")
+            expect(instance.HoverImage).to.equal("")
+        end)
+
         it("rebinds every waiting property of an instance", function()
             variables.secureMode = true
             local instance: any = {

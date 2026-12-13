@@ -14,6 +14,11 @@ local types = require(script.types)
 
 -- re-export public types so consumers can annotate against Rayfield.Window etc
 export type Theme = types.Theme
+export type Custom = types.Custom
+export type CustomProps = types.CustomProps
+export type ChangeConnection = types.ChangeConnection
+export type Condition = types.Condition
+
 export type Translator = types.Translator
 export type Translations = types.Translations
 export type WindowConfiguration = types.WindowConfiguration
@@ -68,6 +73,10 @@ export type Rayfield = types.Rayfield
 type WindowModule = { new: (types.WindowProps) -> types.Window }
 
 local rayfield = {} :: Rayfield
+
+function rayfield:RegisterIcons(provider, icons)
+    image.registerIcons(provider, icons)
+end
 
 local function createBanner()
     local ui = Instance.new("ScreenGui")

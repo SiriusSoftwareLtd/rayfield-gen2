@@ -38,6 +38,7 @@ tabSelector.states = {
         selected = { background = 0, stroke = 0, content = 0 },
         hover = { background = 0.4, stroke = 0.3, content = 0.3 },
         unselected = { background = 0.8, stroke = 0.65, content = 0.5 },
+        locked = { background = 0.92, stroke = 0.85, content = 0.75 },
         hidden = { background = 1, stroke = 1, content = 1 },
     },
     -- the rail row sits on the window rather than on a strip, so its selected fill is lighter
@@ -46,6 +47,7 @@ tabSelector.states = {
         selected = { background = 0.4, stroke = 0.5, content = 0, shadow = 0.8 },
         hover = { background = 0.7, stroke = 0.8, content = 0.3, shadow = 1 },
         unselected = { background = 1, stroke = 1, content = 0.5, shadow = 1 },
+        locked = { background = 1, stroke = 1, content = 0.75, shadow = 1 },
         hidden = { background = 1, stroke = 1, content = 1, shadow = 1 },
     },
 }

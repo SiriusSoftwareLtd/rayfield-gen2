@@ -7,7 +7,7 @@
 
 -- Search: a pill that takes over the tab strip and searches every page at once. The Search
 -- action toggles it; while open the tab selector hides and every content tab's elements are
--- gathered into one results page, filtered live by name. Closing puts everything back exactly
+-- gathered into one results page, filtered as you type. Closing puts everything back exactly
 -- where it was. Values ported from the RF2 design (Window.Search).
 
 local utility = script.Parent.Parent.utility
@@ -25,24 +25,98 @@ local swapInfo = TweenInfo.new(0.25, Enum.EasingStyle.Quint, Enum.EasingDirectio
 local iconRest = 0.6
 local iconLit = 0.2
 
--- The searchable text for one unit: a leaf's own name, or every descendant leaf name joined
--- so a group matches when any child inside it does.
-local function unitText(unit)
-    if unit.__type == "Group" then
-        local parts = {}
-        local function walk(group)
-            for _, child in group.elements do
-                if child.__type == "Group" then
-                    walk(child)
-                elseif child.name then
-                    table.insert(parts, child.name)
+-- Cache fields when search opens or the metadata changes. Keep them separate so
+-- a fuzzy match can't start in one control's name and finish in another's.
+local function unitFields(unit)
+    local fields = {}
+    local function add(text)
+        if type(text) == "string" and text ~= "" then
+            table.insert(fields, string.lower(text))
+        end
+    end
+
+    local function localized(source)
+        add(source)
+        local translated = locale.resolve(source)
+        if translated ~= source then
+            add(translated)
+        end
+    end
+
+    local function walk(element)
+        if element._effectiveVisible == false then
+            return
+        end
+        localized(element.name)
+        localized(element.description)
+        if type(element.aliases) == "table" then
+            for _, alias in element.aliases do
+                add(alias)
+            end
+        end
+        if element.__type == "Group" then
+            for _, child in element.elements do
+                walk(child)
+            end
+        end
+    end
+
+    localized(unit.tab.name)
+    walk(unit)
+    return fields
+end
+
+-- For longer words, allow one missed, extra, replaced or transposed letter.
+-- The first mismatch determines the only possible edit.
+local function oneEdit(word, query)
+    local delta = #word - #query
+    if math.abs(delta) > 1 then
+        return false
+    end
+    for i = 1, #query do
+        if string.byte(word, i) ~= string.byte(query, i) then
+            if delta == 1 then
+                return string.sub(word, i + 1) == string.sub(query, i)
+            elseif delta == -1 then
+                return string.sub(word, i) == string.sub(query, i + 1)
+            end
+            return string.sub(word, i + 1) == string.sub(query, i + 1)
+                or (
+                    string.byte(word, i) == string.byte(query, i + 1)
+                    and string.byte(word, i + 1) == string.byte(query, i)
+                    and string.sub(word, i + 2) == string.sub(query, i + 2)
+                )
+        end
+    end
+    return true
+end
+
+-- Match characters in order, e.g. "wlkspd" in "Walk Speed".
+local function matches(fields, query, characters, checkTypos)
+    for _, field in fields do
+        if string.find(field, query, 1, true) then
+            return true
+        end
+        if checkTypos then
+            for word in string.gmatch(field, "%a+") do
+                if oneEdit(word, query) then
+                    return true
                 end
             end
         end
-        walk(unit)
-        return table.concat(parts, "\n")
+        local start = 1
+        for index, character in characters do
+            local _, last = string.find(field, character, start, true)
+            if not last then
+                break
+            end
+            if index == #characters then
+                return true
+            end
+            start = last + 1
+        end
     end
-    return unit.name or ""
+    return false
 end
 
 -- Every top-level element across the real content pages (the settings page and other
@@ -50,7 +124,7 @@ end
 local function collectUnits(window)
     local units = {}
     for _, tab in window.tabs do
-        if tab.neglectSelector then
+        if tab.neglectSelector or tab.locked then
             continue
         end
         for _, element in tab.elements do
@@ -95,9 +169,15 @@ end
 -- open field doubles as a browse-all-pages view.
 local function applyFilter(window, query)
     query = string.lower(query or "")
+    local characters = {}
+    for character in string.gmatch(query, utf8.charpattern) do
+        table.insert(characters, character)
+    end
+    local checkTypos = #query >= 5 and string.match(query, "^%a+$") ~= nil
     local anyVisible = false
     for _, entry in window._searchUnits do
-        local match = query == "" or string.find(entry.text, query, 1, true) ~= nil
+        local match = entry.unit._effectiveVisible ~= false
+            and (query == "" or matches(entry.fields, query, characters, checkTypos))
         entry.unit.main.Visible = match
         if entry.unit.descriptor then
             entry.unit.descriptor.main.Visible = match
@@ -117,10 +197,9 @@ local function gatherUnits(window)
         local main = unit.main
         table.insert(window._searchUnits, {
             unit = unit,
-            text = string.lower(unitText(unit)),
+            fields = unitFields(unit),
             homeParent = main.Parent,
             homeOrder = main.LayoutOrder,
-            descOrder = unit.descriptor and unit.descriptor.main.LayoutOrder,
         })
 
         main.LayoutOrder = order * 10
@@ -129,7 +208,7 @@ local function gatherUnits(window)
         if unit.descriptor then
             unit.descriptor.main.LayoutOrder = order * 10 + 1
             unit.descriptor.main.Parent = window.searchPage
-            unit.descriptor.main.Visible = true
+            unit.descriptor.main.Visible = unit._effectiveVisible ~= false
         end
     end
 end
@@ -142,21 +221,45 @@ local function restoreUnits(window)
         if unit.main and unit.main.Parent then
             unit.main.LayoutOrder = entry.homeOrder
             unit.main.Parent = entry.homeParent
-            unit.main.Visible = true
+            unit.main.Visible = unit._effectiveVisible ~= false
         end
         if unit.descriptor and unit.descriptor.main and unit.descriptor.main.Parent then
-            unit.descriptor.main.LayoutOrder = entry.descOrder
+            unit.descriptor.main.LayoutOrder = entry.homeOrder + 1
             unit.descriptor.main.Parent = entry.homeParent
-            unit.descriptor.main.Visible = true
+            unit.descriptor.main.Visible = unit._effectiveVisible ~= false
         end
     end
     window._searchUnits = {}
+end
+
+-- A tab lock changes which controls belong in the results, including whole groups.
+function search.regroup(window)
+    if window._searching then
+        restoreUnits(window)
+        gatherUnits(window)
+        applyFilter(window, window.searchInput.Text)
+    end
+end
+
+function search.refresh(window)
+    if not window._searching then
+        return
+    end
+    for _, entry in window._searchUnits do
+        entry.fields = unitFields(entry.unit)
+    end
+    applyFilter(window, window.searchInput.Text)
 end
 
 function search.open(window)
     -- minimised: the results page would render outside the collapsed bar and steal focus
     if window._searching or window.minimised or not window:_interactive() then
         return
+    end
+    for _, tab in window.tabs do
+        if tab._folding then
+            tab._folding:_finishFold()
+        end
     end
     window._searching = true
 

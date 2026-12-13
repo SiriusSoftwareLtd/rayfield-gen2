@@ -14,6 +14,7 @@ local utility = script.Parent.Parent.utility
 
 -- Variables
 local variables = require(utility.variables)
+local valueEvents = require(utility.valueEvents)
 local functions = require(utility.functions)
 local moveable = require(utility.moveable)
 local lockable = require(utility.lockable)
@@ -49,7 +50,12 @@ function Input.new(tab, properties)
         description = properties.description or properties.Description,
         forgetState = properties.forgetState or properties.ForgetState or tab.forgetState,
         placeholder = properties.placeholder or properties.Placeholder or "",
-        numeric = properties.numeric or properties.Numeric or false, -- strip anything not a number
+        numeric = properties.numeric or properties.Numeric or false,
+        min = properties.min or properties.Min,
+        max = properties.max or properties.Max,
+        maxLength = properties.maxLength or properties.MaxLength,
+        pattern = properties.pattern or properties.Pattern,
+        validate = properties.validate or properties.Validate,
         clearOnFocus = properties.clearOnFocus or properties.ClearOnFocus or false,
 
         callback = properties.callback or properties.Callback or function() end,
@@ -57,6 +63,10 @@ function Input.new(tab, properties)
 
     self.value =
         tostring(properties.value or properties.Value or properties.currentValue or properties.CurrentValue or "")
+
+    if self.min or self.max then
+        self.numeric = true
+    end
 
     self.flag = properties.flag
         or properties.Flag
@@ -186,6 +196,7 @@ function Input.new(tab, properties)
 
     -- opaque while the field is focused, back to muted when you click away
     self.window:ConnectFor(self, self.input.Focused, function()
+        self:_showError(nil)
         variables.tweenService:Create(self.input, focusInfo, { TextTransparency = 0 }):Play()
     end)
 
@@ -228,28 +239,111 @@ function Input:_sizeBox(animate)
     end
 end
 
--- store + fire the callback + autosave, shared by typing and :Set. silent skips the
--- callback/persist/flash so config loads restore quietly.
-function Input:_commit(text, silent)
-    text = tostring(text)
+function Input:_sizeError()
+    local height = if self.errorLabel.Visible then 48 + math.max(14, self.errorLabel.AbsoluteSize.Y) else 41
+    self.main.Size = UDim2.new(1, -20, 0, height)
+    self.container.Position = UDim2.fromOffset(20, 20.5)
+end
+
+-- Keep the error inside the row so search, ordering and lock descriptions stay independent.
+function Input:_showError(message)
+    if not message then
+        if self.errorLabel then
+            self.errorLabel.Visible = false
+            self:_sizeError()
+        end
+        return
+    end
+
+    if not self.errorLabel then
+        self.errorLabel = self.window:Create("TextLabel", {
+            AutomaticSize = Enum.AutomaticSize.Y,
+            BackgroundTransparency = 1,
+            Position = UDim2.fromOffset(20, 40),
+            Size = UDim2.new(1, -40, 0, 0),
+            Text = "",
+            TextSize = 12,
+            TextWrapped = true,
+            TextXAlignment = Enum.TextXAlignment.Left,
+            ZIndex = 5,
+            Parent = self.main,
+        }, { TextColor3 = "ErrorColor", FontFace = "Font" })
+
+        self.window:ConnectFor(self, self.errorLabel:GetPropertyChangedSignal("AbsoluteSize"), function()
+            self:_sizeError()
+        end)
+    end
+    self.errorLabel.Text = message
+    self.errorLabel.Visible = true
+    self:_sizeError()
+end
+
+-- Check the exact string that callbacks and saved configurations will receive.
+function Input:_validate(text)
     if self.numeric then
         local n = parseExp(text)
-        if not n or n ~= n or n == math.huge or n == -math.huge then
-            -- invalid or non-finite number: revert the textbox to the previous value
-            if self.input.Text ~= self.value then
-                self.input.Text = self.value
-            end
-            return
+        if not n or n ~= n or math.abs(n) == math.huge then
+            return nil, "Enter a number."
+        end
+        if self.min and n < self.min then
+            return nil, "Minimum value is " .. self.min .. "."
+        end
+        if self.max and n > self.max then
+            return nil, "Maximum value is " .. self.max .. "."
         end
         text = tostring(n)
     end
+    if self.maxLength then
+        local length = utf8.len(text)
+        if not length or length > self.maxLength then
+            return nil,
+                "Maximum length is " .. self.maxLength .. (self.maxLength == 1 and " character." or " characters.")
+        end
+    end
+    if self.pattern then
+        local ok, match = pcall(string.find, text, self.pattern)
+        if not ok or not match then
+            return nil, "Invalid format."
+        end
+    end
+    if self.validate then
+        local ok, accepted, reason = pcall(self.validate, text)
+        if not ok or accepted ~= true then
+            return nil, if type(reason) == "string" and reason ~= "" then reason else "Invalid value."
+        end
+    end
+    return text
+end
 
+function Input:_commit(value, silent)
+    local text, reason = self:_validate(tostring(value))
+    if not text then
+        if self.input.Text ~= self.value then
+            self.input.Text = self.value
+        end
+        if
+            not silent
+            and not self.window._loading
+            and (self.min or self.max or self.validate or self.pattern or self.maxLength)
+        then
+            self:_showError(reason)
+        end
+        return false, reason
+    end
+
+    return self:_resetValue(text, silent)
+end
+
+-- Reset can restore the original empty field even when submitted values must be numbers.
+function Input:_resetValue(text, silent)
+    self:_showError(nil)
     local changed = text ~= self.value
     self.value = text
     if self.input.Text ~= text then
         self.input.Text = text
     end
 
+    valueEvents.changed(self, silent)
     if not silent then
         self.window:_runGuarded(self, self.callback, text)
         self.window:_persist(self)
@@ -260,14 +354,18 @@ function Input:_commit(text, silent)
             self.window:_flashResult(self, true)
         end
     end
+    return true, nil
 end
 
 function Input:Set(value, skipCallback)
-    self:_commit(value, skipCallback)
+    return self:_commit(value, skipCallback)
 end
 
 function Input:_setShown(shown, animate)
     local w = self.window
+    if self.errorLabel then
+        w:_reveal(self.errorLabel, { TextTransparency = if shown then 0 else 1 }, animate)
+    end
     if shown then
         w:_revealCommon(self, animate)
         w:_reveal(self.box, { BackgroundTransparency = w.theme.FieldTransparency }, animate)

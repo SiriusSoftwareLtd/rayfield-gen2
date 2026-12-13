@@ -11,7 +11,67 @@ local variables = require(script.Parent.variables)
 type AvatarCallback = imageCache.AvatarCallback
 type PreloadCallback = imageCache.PreloadCallback
 
+local constants = require(script.Parent.constants)
+local catalog = require(script.Parent.iconCatalog)
 local image = {}
+
+type Pack = { [string]: string }
+local builtins: Pack = {}
+for name, id in constants.icons do
+    builtins[name :: string] = tostring(id) .. ".png"
+end
+local packs: { [string]: Pack } = { rayfield = builtins }
+
+-- Registered providers use local PNGs and never replace a built-in pack.
+function image.registerIcons(provider: string, icons: Pack)
+    provider = provider:lower()
+    assert(
+        provider:match("^[%w_%-]+$") and provider ~= "rayfield" and not catalog.isProvider(provider),
+        "Invalid or reserved icon provider"
+    )
+    local pack: Pack = {}
+    for name, value in icons do
+        assert(type(name) == "string" and name:match("^[%w_%-]+$"), "Invalid icon name")
+        assert(
+            type(value) == "string" and value:match("^[%w_%-][%w_%.%-/ ]*%.png$") and not value:find("..", 1, true),
+            "Expected a relative PNG path"
+        )
+        pack[name] = value
+    end
+    packs[provider] = pack
+end
+
+local function named(value: unknown): (string?, string?)
+    if type(value) ~= "string" or #value > 120 or value == "" then
+        return nil, nil
+    end
+    local provider, name = value:match("^%s*([%w_%-]+):%s*([%w_%- ]+)%s*$")
+    if provider and name then
+        provider = provider:lower()
+        local pack = packs[provider]
+        if pack then
+            return provider, pack[name]
+        end
+        if not catalog.isProvider(provider) then
+            return provider, nil
+        end
+    elseif value:match("^[%w_%- ]+$") and not tonumber(value) then
+        provider, name = "", value
+    else
+        return nil, nil
+    end
+    return provider, catalog.normalize(name :: string)
+end
+
+local function resolveNamed(provider: string, file: string): string?
+    if provider == "" or catalog.isProvider(provider) then
+        return imageCache.provider(provider, file)
+    end
+    return imageCache.named(file, provider == "rayfield")
+end
+
+type Requests = { [string]: string }
+local requests: { [Instance]: Requests } = setmetatable({}, { __mode = "k" }) :: any
 
 image.rewrites = imageCache.rewrites
 image.onBlock = nil :: ((unknown) -> ())?
@@ -75,6 +135,39 @@ function image.assign(instance: Instance, property: string, value: unknown)
         target[property] = value
         return
     end
+    local pending = requests[instance]
+    if pending then
+        pending[property] = nil
+    end
+    -- A late download must never replace a newer assignment, including a cleared icon.
+    if not settled then
+        for _, waiting in image.pending do
+            local properties = waiting[instance]
+            if properties then
+                properties[property] = nil
+            end
+        end
+    end
+    local provider, file = named(value)
+    if provider then
+        target[property] = ""
+        if not file or type(getfenv().getcustomasset) ~= "function" then
+            return
+        end
+        local active: Requests = pending or {}
+        requests[instance] = active
+        active[property] = value :: string
+        task.spawn(function()
+            local uri = resolveNamed(provider, file)
+            if active[property] == value then
+                active[property] = nil
+                if uri then
+                    target[property] = uri
+                end
+            end
+        end)
+        return
+    end
     target[property] = image.resolve(value)
     -- in secure mode an un-cached icon resolves blank; remember it so it appears once cached
     if variables.secureMode and not settled then
@@ -117,6 +210,13 @@ imageCache.onCached = function(id: number)
 end
 
 function image.resolve(value: unknown): string
+    local provider, file = named(value)
+    if provider then
+        if not file then
+            return ""
+        end
+        return resolveNamed(provider, file) or ""
+    end
     if value == nil or value == 0 or value == "" then
         return ""
     end
