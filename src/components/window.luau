@@ -2918,6 +2918,9 @@ function Window:_wireElementHover(element)
         if not self:_interactive() then
             return -- window still revealing/hiding: dont light up mid-animation
         end
+        if element._pinHover then
+            element._pinHover(true)
+        end
         variables.tweenService
             :Create(
                 element.stroke,
@@ -2932,6 +2935,9 @@ function Window:_wireElementHover(element)
     end)
 
     self:ConnectFor(element, element.main.MouseLeave, function()
+        if element._pinHover then
+            element._pinHover(false)
+        end
         variables.tweenService
             :Create(
                 element.stroke,

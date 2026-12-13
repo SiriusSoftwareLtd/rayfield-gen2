@@ -244,6 +244,10 @@ function Toggle:_buildFull()
     self.window:_wireElementHover(self)
 
     self.window:ConnectFor(self, self.interact.MouseButton1Click, function()
+        if self._pinHeld then
+            self._pinHeld = nil
+            return
+        end
         variables.tweenService
             :Create(
                 self.stroke,
@@ -373,6 +377,10 @@ function Toggle:_buildCompact()
     self.window:_wireElementHover(self)
 
     self.window:ConnectFor(self, self.interact.MouseButton1Click, function()
+        if self._pinHeld then
+            self._pinHeld = nil
+            return
+        end
         variables.tweenService
             :Create(
                 self.stroke,
@@ -432,9 +440,21 @@ local toggleReveal = TweenInfo.new(0.6, Enum.EasingStyle.Exponential, Enum.Easin
 local toggleGlowReveal = TweenInfo.new(0.6, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out, 0, false, 0.35)
 
 function Toggle:_setShown(shown, animate)
+    if self._pinHover then
+        self._pinHover(false, animate)
+    end
     local w = self.window
     if shown then
         w:_revealCommon(self, animate)
+    else
+        w:_hideCommon(self, animate)
+    end
+    self:_showSwitch(shown, animate)
+end
+
+function Toggle:_showSwitch(shown, animate)
+    local w = self.window
+    if shown then
         -- carry the state colours here too, so revealing on a tab switch also picks up the theme
         w:_reveal(self.indicator, {
             BackgroundColor3 = self.value and w.theme.AccentColor or w.theme.ToggleKnobOff,
@@ -459,7 +479,6 @@ function Toggle:_setShown(shown, animate)
             toggleReveal
         )
     else
-        w:_hideCommon(self, animate)
         w:_reveal(self.indicator, { BackgroundTransparency = 1 }, animate, toggleReveal)
         w:_reveal(self.indicatorStroke, { Transparency = 1 }, animate, toggleReveal)
         w:_reveal(self.indicatorGlow, { Transparency = 1 }, animate, toggleGlowReveal)

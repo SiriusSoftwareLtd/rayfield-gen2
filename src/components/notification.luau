@@ -98,24 +98,7 @@ function Notification.new(window, properties)
         Parent = self.main,
     })
 
-    self.window:Create("UIGradient", {
-        Rotation = 270,
-        Offset = Vector2.new(0, -0.1),
-
-        Parent = self.body,
-    }, { Color = { "WindowColor", functions.toColorSequence } })
-
-    self.window:Create("UICorner", {
-        Parent = self.body,
-    }, { CornerRadius = "CornerRoundness" })
-
-    self.stroke = self.window:Create("UIStroke", {
-        Transparency = 1, -- In = 0.95
-
-        Parent = self.body,
-    }, { Color = "SurfaceStroke" })
-
-    self.shadow = self.window:CreateGlow(self.body, "ShadowColor", 20, 1) -- In = 0.6
+    self.stroke, self.shadow = require(script.Parent.floatingSurface)(self.window, self.body)
 
     -- Horizontal insets; vertical padding comes from centering the row in the grown height
     self.window:Create("UIPadding", {

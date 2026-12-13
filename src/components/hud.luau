@@ -16,7 +16,10 @@ local events = require(utility.valueEvents)
 local input = require(utility.variables).userInputService
 local Toggle = require(script.Parent.toggle)
 
-local width = 218
+local hoverInfo = TweenInfo.new(0.25, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+local growInfo = TweenInfo.new(0.6, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out)
+local fadeInfo = TweenInfo.new(0.3, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out)
+local width = 246
 local layer = constants.zIndex.notification - 10
 
 local function corner(window, parent, radius)
@@ -102,50 +105,56 @@ function HUD.new(window, properties)
         ZIndex = layer,
         Parent = window.screenGui,
     })
-    corner(window, self.main, 15)
-    window:Create(
-        "UIGradient",
-        { Rotation = 90, Parent = self.main },
-        { Color = { "WindowColor", functions.toColorSequence } }
-    )
-    window:Create("UIStroke", { Transparency = 0.8, Parent = self.main }, { Color = "SurfaceStroke" })
-    window:CreateGlow(self.main, "ShadowColor", 20, 0.6)
+    self.main.Size = UDim2.fromOffset(width, 0)
+    self.main.BackgroundTransparency = 1
+    self.stroke, self.shadow = require(script.Parent.floatingSurface)(window, self.main)
+    window:_reveal(self.stroke, { Transparency = 0.95 }, true, fadeInfo)
+    window:_reveal(self.shadow, { Transparency = 0.6 }, true, fadeInfo)
 
     self.handle = window:Create("TextButton", {
         AutoButtonColor = false,
         BackgroundTransparency = 1,
-        Size = UDim2.new(1, -54, 0, 38),
-        Position = UDim2.fromOffset(15, 0),
-        TextSize = 15,
+        Size = UDim2.new(1, -62, 0, 42),
+        Position = UDim2.fromOffset(20, 0),
+        TextTransparency = 1,
+        TextSize = 16,
         TextXAlignment = Enum.TextXAlignment.Left,
         ZIndex = layer + 1,
         Parent = self.main,
-    }, { TextColor3 = "ContentColor", FontFace = "TitleFont" })
+    }, { TextColor3 = "ContentColor", FontFace = "Font" })
     self.gear = window:Create("TextButton", {
         BackgroundTransparency = 1,
         Size = UDim2.fromOffset(38, 38),
-        Position = UDim2.new(1, -38, 0, 0),
+        Position = UDim2.new(1, -47, 0, 2),
         Text = "",
         Visible = false,
         ZIndex = layer + 1,
         Parent = self.main,
     })
-    window:Create("ImageLabel", {
+    self.gearIcon = window:Create("ImageLabel", {
         BackgroundTransparency = 1,
+        ImageTransparency = 1,
         Image = constants.icons.settings,
         Size = UDim2.fromOffset(18, 18),
-        Position = UDim2.fromOffset(9, 10),
+        Position = UDim2.fromOffset(10, 10),
         ZIndex = layer + 2,
         Parent = self.gear,
     }, { ImageColor3 = "ContentColor" })
     self.divider = window:Create("Frame", {
-        Size = UDim2.new(1, -30, 0, 1),
+        Size = UDim2.new(1, -40, 0, 1),
         BackgroundTransparency = 0.8,
         BorderSizePixel = 0,
         ZIndex = layer + 1,
         Parent = self.main,
     }, { BackgroundColor3 = "SurfaceStroke" })
 
+    window:_reveal(self.handle, { TextTransparency = 0 }, true, fadeInfo)
+    window:ConnectFor(self, self.gear.MouseEnter, function()
+        window:_reveal(self.gearIcon, { ImageTransparency = 0.2 }, true, hoverInfo)
+    end)
+    window:ConnectFor(self, self.gear.MouseLeave, function()
+        window:_reveal(self.gearIcon, { ImageTransparency = 0.6 }, true, hoverInfo)
+    end)
     self:_wireDrag()
     window:ConnectFor(self, input.InputBegan, function(press, processed)
         if processed or window._recordingKeybind or (input.GetFocusedTextBox and input:GetFocusedTextBox()) then
@@ -174,39 +183,99 @@ function HUD:_visibility()
     self.main.Visible = self.values.show and (w.screenGui.AbsoluteSize.X >= 990 or w.hidden or w.minimised)
 end
 
+-- Keep the outgoing row alive until the fade finishes. Reversing the change
+-- mid-fade invalidates the old completion without rebuilding either switch.
+function HUD:_placeRow(binding, y)
+    local w, row = self.window, binding.row
+    local entering = not binding.shown or binding.wasPinned ~= binding.showPin
+    if not y and not binding.shown then
+        return
+    end
+    if y and not entering and binding.y == y and binding.hasKey == binding.showKey then
+        return
+    end
+    binding.y = y
+    binding.shown = y ~= nil
+    binding.wasPinned = binding.showPin
+    binding.hasKey = binding.showKey
+    binding.hit.Interactable = binding.shown and binding.showPin
+
+    if not y then
+        w:_reveal(row, { TextTransparency = 1 }, true, hoverInfo)
+        w:_reveal(binding.dot, { BackgroundTransparency = 1 }, true, hoverInfo)
+        w:_reveal(binding.keyBox, { BackgroundTransparency = 1 }, true, hoverInfo)
+        w:_reveal(binding.keyLabel, { TextTransparency = 1 }, true, hoverInfo)
+        w:_reveal(binding.keyStroke, { Transparency = 1 }, true, hoverInfo)
+        Toggle._showSwitch(binding.switch, false, true)
+        if w.settings.reducedMotion then
+            row.Visible = false
+        else
+            task.delay(hoverInfo.Time, function()
+                if not binding.shown and not self.destroyed and row.Parent then
+                    row.Visible = false
+                end
+            end)
+        end
+        return
+    end
+
+    local inset = if binding.showPin then 0 else 16
+    local reserve = if binding.showPin then 59 elseif binding.showKey then binding.keyWidth + 9 else 0
+    row.Size = UDim2.new(1, -40 - reserve - inset, 0, 39)
+    binding.keyBox.Position = UDim2.new(1, reserve, 0.5, 0)
+    row.Visible = true
+    binding.dot.Visible = not binding.showPin
+    binding.keyBox.Visible = binding.showKey
+    binding.keyLabel.Visible = binding.showKey
+    binding.switch.functionContainer.Visible = binding.showPin
+    if entering then
+        if row.TextTransparency == 1 then
+            row.Position = UDim2.fromOffset(20 + inset, y + 6)
+        end
+        if binding.showPin then
+            Toggle._showSwitch(binding.switch, false, false)
+            Toggle._showSwitch(binding.switch, true, true)
+        end
+    end
+    w:_reveal(binding.dot, { BackgroundTransparency = 0 }, true, fadeInfo)
+    w:_reveal(binding.keyBox, { BackgroundTransparency = w.theme.FieldTransparency }, true, fadeInfo)
+    w:_reveal(binding.keyStroke, { Transparency = 0.85 }, true, fadeInfo)
+    w:_reveal(binding.keyLabel, { TextTransparency = 0.6 }, true, fadeInfo)
+    w:_reveal(row, { Position = UDim2.fromOffset(20 + inset, y), TextTransparency = 0 }, true, fadeInfo)
+end
+
 function HUD:_refresh()
     local values = self.values
     self:_visibility()
-    self.main.BackgroundTransparency = 1 - values.opacity / 100
-    self.handle.Text = if values.brand then "Rayfield" else "· · ·"
-    local y = 38
+    self.window:_reveal(self.main, { BackgroundTransparency = 1 - values.opacity / 100 }, true, fadeInfo)
+    self.handle.Text = if values.brand then "Rayfield" else ""
+    local y = 42
     for _, binding in self.bindings do
-        local pinned = values.pins and binding.pinned
-        binding.row.Visible = pinned or (values.active and binding.toggle.value)
-        binding.switch.functionContainer.Visible = pinned
-        binding.dot.Visible = not pinned
-        binding.keyLabel.Visible = not pinned and values.keys and binding.key ~= nil
-        binding.row.Text = (if pinned then "" else "     ") .. binding.toggle.title.Text
-        if pinned then
-            binding.row.Position = UDim2.fromOffset(15, y)
-            y += 34
+        binding.showPin = values.pins and binding.pinned
+        binding.showKey = not binding.showPin and values.keys and binding.key ~= nil
+        binding.row.Text = binding.toggle.title.Text
+        if binding.showPin then
+            self:_placeRow(binding, y)
+            y += 39
+        elseif not values.active or not binding.toggle.value then
+            self:_placeRow(binding, nil)
         end
     end
     self.divider.Visible = false
     local first = true
     for _, binding in self.bindings do
-        if binding.row.Visible and binding.dot.Visible then
-            if first and y > 38 then
+        if not binding.showPin and values.active and binding.toggle.value then
+            if first and y > 42 then
                 self.divider.Visible = true
-                self.divider.Position = UDim2.fromOffset(15, y + 4)
+                self.divider.Position = UDim2.fromOffset(20, y + 4)
                 y += 9
             end
             first = false
-            binding.row.Position = UDim2.fromOffset(15, y)
-            y += 34
+            self:_placeRow(binding, y)
+            y += 39
         end
     end
-    self.main.Size = UDim2.fromOffset(width, y + 6)
+    self.window:_reveal(self.main, { Size = UDim2.fromOffset(width, y + 10) }, true, growInfo)
     local pos = self.main.Position
     if self.moved then
         self:_place(pos.X.Offset, pos.Y.Offset)
@@ -220,74 +289,127 @@ function HUD:Bind(toggle, options)
         not self.destroyed and toggle.window == self.window and toggle.__type == "Toggle" and not toggle._destroyed,
         "Expected a live toggle from this window"
     )
+    for _, existing in self.bindings do
+        assert(existing.toggle ~= toggle, "Toggle already bound to HUD")
+    end
     options = options or {}
     local w = self.window
-    local binding = { toggle = toggle, pinned = options.pinned == true, key = options.key }
+    local binding: { [string]: any } = {
+        toggle = toggle,
+        pinned = options.pinned == true,
+        key = options.key,
+    }
     table.insert(self.bindings, binding)
-    local icon = type(getfenv().getcustomasset) == "function"
-    local pin = w:Create("TextButton", {
-        Name = "Pin",
-        Text = "",
-        BackgroundTransparency = 1,
-        Size = UDim2.fromOffset(56, 41),
-        Position = UDim2.new(1, -125, 0.5, -20),
-        TextSize = 13,
-        ZIndex = 11,
-        Parent = toggle.main,
-    }, { FontFace = "Font", TextColor3 = "ContentColor" })
-    binding.pin = pin
-    local glyph = if icon
-        then w:Create("ImageLabel", {
-            BackgroundTransparency = 1,
-            Image = "rayfield:hud-pin",
-            Position = UDim2.fromOffset(22, 12),
-            Size = UDim2.fromOffset(17, 17),
-            ZIndex = 12,
-            Parent = pin,
-        }, { ImageColor3 = "AccentColor" })
-        else nil
-    local function paintPin()
-        if glyph then
-            glyph.ImageTransparency = if binding.pinned then 0 else 0.6
-        else
-            pin.Text = if binding.pinned then "Pinned" else "Pin"
-            pin.TextTransparency = if binding.pinned then 0 else 0.3
+    local function changePin()
+        if toggle.locked or toggle.tab.locked or not w:_interactive() then
+            return
         end
-    end
-    paintPin()
-    w:ConnectFor(binding, pin.MouseButton1Click, function()
         binding.pinned = not binding.pinned
-        paintPin()
+        if binding.paint then
+            binding.paint(binding.hovered == true)
+        end
         self:_refresh()
-    end)
+    end
 
-    local row = w:Create("TextButton", {
+    w:ConnectFor(binding, toggle.interact.MouseButton2Click, changePin)
+    if input.TouchEnabled then
+        w:ConnectFor(binding, toggle.interact.InputBegan, function(press)
+            if
+                press.UserInputType == Enum.UserInputType.Touch
+                or press.UserInputType == Enum.UserInputType.MouseButton1
+            then
+                toggle._pinHeld = nil
+            end
+        end)
+        w:ConnectFor(binding, toggle.interact.TouchLongPress, function(_, state)
+            if state == Enum.UserInputState.Begin then
+                toggle._pinHeld = true
+                changePin()
+            end
+        end)
+    end
+
+    -- A hidden or unresolved image must never take clicks away from the switch.
+    if not toggle.compact and type(getfenv().getcustomasset) == "function" then
+        local pin = w:Create("ImageButton", {
+            Name = "Pin",
+            Image = "rayfield:hud-pin",
+            ImageTransparency = 1,
+            AutoButtonColor = false,
+            Interactable = false,
+            Active = false,
+            Selectable = false,
+            BackgroundTransparency = 1,
+            AnchorPoint = Vector2.new(0.5, 0.5),
+            Size = UDim2.fromOffset(16, 16),
+            Position = UDim2.new(1, -87, 0.5, 0),
+            ZIndex = 11,
+            Parent = toggle.main,
+        }, { ImageColor3 = "ContentColor" })
+        binding.pin = pin
+        local function paint(hovered, animate)
+            binding.hovered = hovered
+            local visible = hovered
+                and w:_interactive()
+                and not toggle.locked
+                and not toggle.tab.locked
+                and pin.Image ~= ""
+                and toggle.main.Visible
+            pin.Interactable = visible
+            pin.Active = visible
+            local color = if binding.pinned then "AccentColor" else "ContentColor"
+            w.themeProperties[pin].ImageColor3 = color
+            w:_reveal(pin, {
+                ImageColor3 = w.theme[color],
+                ImageTransparency = if visible then (if binding.pinned then 0 else 0.45) else 1,
+            }, animate ~= false, hoverInfo)
+        end
+        binding.paint = paint
+        toggle._pinHover = paint
+        w:ConnectFor(binding, pin.MouseButton1Click, changePin)
+        w:ConnectFor(binding, pin.MouseButton2Click, changePin)
+        w:ConnectFor(binding, pin:GetPropertyChangedSignal("Image"), function()
+            if binding.hovered then
+                paint(true)
+            end
+        end)
+        w:ConnectFor(binding, toggle.main:GetPropertyChangedSignal("Visible"), function()
+            paint(false, false)
+        end)
+    end
+
+    local row = w:Create("TextLabel", {
+        TextTransparency = 1,
+        Visible = false,
         BackgroundTransparency = 1,
-        TextSize = 14,
+        TextSize = 16,
         TextTruncate = Enum.TextTruncate.AtEnd,
         TextXAlignment = Enum.TextXAlignment.Left,
-        Size = UDim2.new(1, -89, 0, 34),
+        Size = UDim2.new(1, -99, 0, 39),
         ZIndex = layer + 1,
         Parent = self.main,
     }, { FontFace = "Font", TextColor3 = "ContentColor" })
     binding.row = row
     binding.dot = w:Create("Frame", {
         Size = UDim2.fromOffset(6, 6),
-        Position = UDim2.fromOffset(0, 14),
+        Position = UDim2.fromOffset(-16, 17),
+        BackgroundTransparency = 1,
         ZIndex = layer + 2,
         Parent = row,
     }, { BackgroundColor3 = "AccentColor" })
     corner(w, binding.dot, 3)
-    binding.keyLabel = w:Create("TextLabel", {
-        Text = if binding.key then binding.key.Name else "",
-        TextSize = 12,
-        TextTruncate = Enum.TextTruncate.AtEnd,
-        Position = UDim2.new(1, 8, 0, 7),
-        Size = UDim2.fromOffset(50, 20),
-        ZIndex = layer + 2,
-        Parent = row,
-    }, { FontFace = "Font", TextColor3 = "ContentColor", BackgroundColor3 = "StatBackground" })
-    corner(w, binding.keyLabel, 6)
+    local key = if binding.key then binding.key.Name else ""
+    local box, stroke, glow, label = require(script.Parent.keyPill)(w, row, key)
+    binding.keyBox, binding.keyLabel, binding.keyStroke = box, label, stroke
+    local keyWidth = math.clamp(functions.textWidth(w.theme.Font, 15, key) + 28, 40, 100)
+    box.Size = UDim2.fromOffset(keyWidth, 30)
+    binding.keyWidth = keyWidth
+    box.ZIndex = layer + 2
+    box.Interactable = false
+    label.ZIndex = layer + 3
+    label.TextTruncate = Enum.TextTruncate.AtEnd
+    w.themeProperties[box].BackgroundTransparency = "FieldTransparency"
+    w:_reveal(glow, { Transparency = 0.9 }, true, fadeInfo)
 
     -- Only the switch visuals are shared. The source owns callbacks, locks and config.
     local switch: { [string]: any } = { window = w, value = toggle.value }
@@ -300,14 +422,19 @@ function HUD:Bind(toggle, options)
     switch.overlay.BackgroundTransparency = 0
     switch.containerStroke.Transparency = 0.85
     w.themeProperties[track].BackgroundTransparency = "ToggleTrackTransparency"
-    track.BackgroundTransparency = w.theme.ToggleTrackTransparency
+    track.BackgroundTransparency = 1
     local function sync()
         switch.value = toggle.value
         w.themeProperties[switch.indicator] = {
             BackgroundColor3 = if toggle.value then "AccentColor" else "ToggleKnobOff",
         }
         w.themeProperties[switch.indicatorStroke] = if toggle.value then { Color = "AccentStroke" } else nil
-        Toggle._animateIndicator(switch)
+        if w.settings.reducedMotion then
+            switch.indicator.Position = UDim2.new(1, if switch.value then -28 else -47, 0.5, 0)
+            Toggle._showSwitch(switch, true, false)
+        else
+            Toggle._animateIndicator(switch)
+        end
         self:_refresh()
     end
     local hit = w:Create("TextButton", {
@@ -338,7 +465,9 @@ function HUD:_remove(binding)
     local w = self.window
     w:DisconnectMany(binding, binding.connections)
     binding.observer:Disconnect()
-    if not binding.toggle._destroyed then
+    binding.toggle._pinHover = nil
+    binding.toggle._pinHeld = nil
+    if binding.pin and not binding.toggle._destroyed then
         w:DestroySubtree(binding.pin)
     end
     w:DestroySubtree(binding.row)
@@ -376,6 +505,7 @@ function HUD:CreateSettings(tab)
     option("brand", "Rayfield branding")
     option("opacity", "Opacity")
     self.gear.Visible = true
+    self.window:_reveal(self.gearIcon, { ImageTransparency = 0.6 }, true, fadeInfo)
     local w = self.window
     w:ConnectFor(self, self.gear.MouseButton1Click, function()
         if w.hidden then
