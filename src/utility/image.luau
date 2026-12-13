@@ -19,9 +19,7 @@ local builtins: Pack = {}
 for name, id in constants.icons do
     builtins[name :: string] = tostring(id) .. ".png"
 end
-for _, name in
-    { "priority-grip", "priority-add", "priority-remove", "priority-list", "hud-pin", "hud-keyboard", "hud-settings" }
-do
+for _, name in { "priority-grip", "priority-add", "priority-remove", "priority-list" } do
     builtins[name] = name .. ".png"
 end
 local packs: { [string]: Pack } = { rayfield = builtins }

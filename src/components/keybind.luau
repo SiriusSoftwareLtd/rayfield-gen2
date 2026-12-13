@@ -167,9 +167,47 @@ function Keybind.new(tab, properties)
     }, { TextColor3 = "ContentColor", FontFace = "Font" })
 
     -- Right: the key box. A faint white pill pinned right that hugs the key name.
-    self.box, self.boxStroke, self.glow, self.keyLabel =
-        require(script.Parent.keyPill)(self.window, self.main, keyName(self.value))
-    self._glowIdle = 0.9
+    self.box = self.window:Create("TextButton", {
+        AnchorPoint = Vector2.new(1, 0.5),
+        Position = UDim2.new(1, -7, 0, 20),
+        Size = UDim2.fromOffset(40, 30),
+        AutoButtonColor = false,
+        Text = "",
+        BorderSizePixel = 0,
+
+        BackgroundTransparency = 1, -- In = FieldTransparency
+
+        Parent = self.main,
+    }, { BackgroundColor3 = "FieldBackground" })
+
+    self.window:Create("UICorner", {
+        CornerRadius = UDim.new(1, 0),
+        Parent = self.box,
+    })
+
+    self.boxStroke = self.window:Create("UIStroke", {
+        Transparency = 1, -- In = 0.85
+
+        Parent = self.box,
+    }, { Color = "SurfaceStroke" })
+
+    -- soft white glow behind the box: 0.9 idle, 0.7 while recording
+    self.glow = self.window:CreateGlow(self.box, "FieldGlow", 20, 1)
+    self._glowIdle = 0.9 -- glow Transparency at rest (used by the set-result flash)
+
+    self.keyLabel = self.window:Create("TextLabel", {
+        Text = keyName(self.value),
+        Size = UDim2.fromScale(1, 1),
+        BackgroundTransparency = 1,
+        BorderSizePixel = 0,
+        TextSize = 15,
+        TextXAlignment = Enum.TextXAlignment.Center,
+        ZIndex = 2,
+
+        TextTransparency = 1, -- In = 0.6
+
+        Parent = self.box,
+    }, { TextColor3 = "ContentColor", FontFace = "Font" })
 
     self.window:ConnectFor(self, self.box.MouseButton1Click, function()
         hapticEngine.click()

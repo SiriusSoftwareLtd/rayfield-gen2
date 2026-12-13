@@ -888,15 +888,6 @@ function Window:_setTabSectionsVisible(visible)
     end
 end
 
-function Window:CreateHUD(properties)
-    assert(not self.unloaded, "Cannot create a HUD on an unloaded window.")
-    if self.hud then
-        self.hud:Destroy()
-    end
-    self.hud = require(script.Parent.hud).new(self, properties)
-    return self.hud
-end
-
 function Window:CreateTag(properties)
     assert(not self.unloaded, "Cannot create a tag on an unloaded window.")
     local newTag = require(script.Parent.tag).new(self, properties)
@@ -2918,9 +2909,6 @@ function Window:_wireElementHover(element)
         if not self:_interactive() then
             return -- window still revealing/hiding: dont light up mid-animation
         end
-        if element._pinHover then
-            element._pinHover(true)
-        end
         variables.tweenService
             :Create(
                 element.stroke,
@@ -2935,9 +2923,6 @@ function Window:_wireElementHover(element)
     end)
 
     self:ConnectFor(element, element.main.MouseLeave, function()
-        if element._pinHover then
-            element._pinHover(false)
-        end
         variables.tweenService
             :Create(
                 element.stroke,
@@ -3324,10 +3309,6 @@ function Window:DestroySubtrees(roots)
 end
 
 function Window:Unload()
-    if self.hud then
-        self.hud:Destroy()
-        self.hud = nil
-    end
     self.unloaded = true
     local lifecycle = require(script.Parent.element)
     for _, tab in self.tabs do

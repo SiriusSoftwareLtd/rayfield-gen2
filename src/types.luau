@@ -169,8 +169,6 @@ export type PriorityProps = {
     callback: ((items: { PriorityItem }) -> ())?,
 }
 
-export type HUDProps = { flagPrefix: string? }
-
 export type DropdownProps = {
     visibleWhen: Condition?,
     aliases: { string }?,
@@ -385,12 +383,6 @@ export type Priority = Moveable & Caption & Described & Observable<{ PriorityIte
     Visible: (self: Priority, visible: boolean) -> (),
 }
 
-export type HUD = {
-    Bind: (self: HUD, toggle: Toggle, options: { pinned: boolean?, key: Enum.KeyCode? }?) -> (),
-    CreateSettings: (self: HUD, tab: Tab) -> (),
-    Destroy: (self: HUD) -> (),
-}
-
 export type Dropdown = Moveable & Caption & Described & Observable<any> & Lockable & {
     value: { string }, -- always stored pruned to the current options, even single-select
     Set: (self: Dropdown, value: string | { string }, skipCallback: boolean?) -> (),
@@ -553,7 +545,6 @@ export type Window = {
     CreateTab: (self: Window, props: TabProps) -> Tab,
     -- sidebar layout only; does nothing under the top strip
     CreateSection: (self: Window, props: SectionProps) -> TabSection,
-    CreateHUD: (self: Window, props: HUDProps?) -> HUD,
     CreateTag: (self: Window, props: TagProps) -> Tag,
     Notify: (self: Window, props: NotifyProps) -> (),
     Toast: (self: Window, props: ToastProps) -> (),

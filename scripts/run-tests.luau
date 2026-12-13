@@ -923,7 +923,6 @@ local signalProperties = {
     InputEnded = true,
     MouseButton1Click = true,
     MouseButton2Click = true,
-    TouchLongPress = true,
     MouseEnter = true,
     MouseLeave = true,
 }

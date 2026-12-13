@@ -64,19 +64,6 @@ inventory:CreatePriority({
     end,
 })
 
-local hud = window:CreateHUD({ flagPrefix = "Preview" })
-local function feature(name, value, key, pinned)
-    local toggle = inventory:CreateToggle({ name = name, value = value, flag = "Preview" .. name })
-    hud:Bind(toggle, { key = key, pinned = pinned })
-end
-
-feature("Auto collect", true, Enum.KeyCode.G, true)
-feature("Auto sell", false, Enum.KeyCode.V, false)
-feature("Full brightness", false, Enum.KeyCode.B, true)
-feature("Player names", true, Enum.KeyCode.N, false)
-feature("Double jump", false, Enum.KeyCode.J, false)
-hud:CreateSettings(window:CreateTab({ name = "HUD", icon = 129180860773723 }))
-
 -- Home ----------------------------------------------------------------------
 local home = window:CreateTab({ name = "Home", icon = 93364949241311 })
 
