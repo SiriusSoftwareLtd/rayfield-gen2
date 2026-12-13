@@ -42,3 +42,4 @@ for (const [bucket, rows] of catalog) {
   writeFileSync(join(root,'index',bucket+'.txt'),'RF2 '+bucket+' '+content.length+'\n'+content)
 }
 console.log('total',Object.values(counts).reduce((a,b)=>a+b))
+await import('./names.mjs')
