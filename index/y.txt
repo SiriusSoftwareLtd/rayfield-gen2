@@ -1,0 +1,24 @@
+RF1 y 315
+lyoutube
+pyarn
+pyarn-bold
+pyarn-duotone
+pyarn-fill
+pyarn-light
+pyarn-thin
+pyin-yang
+pyin-yang-bold
+pyin-yang-duotone
+pyin-yang-fill
+pyin-yang-light
+pyin-yang-thin
+pyoutube-logo
+pyoutube-logo-bold
+pyoutube-logo-duotone
+pyoutube-logo-fill
+pyoutube-logo-light
+pyoutube-logo-thin
+tyarn
+tyin-yang
+tyin-yang-filled
+tyoga

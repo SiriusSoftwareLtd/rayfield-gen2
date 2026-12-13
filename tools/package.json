@@ -1,0 +1,10 @@
+{
+  "dependencies": {
+    "@iconify-json/fluent": "^1.2.63",
+    "@iconify-json/lucide": "^1.2.166",
+    "@iconify-json/ph": "^1.2.2",
+    "@iconify-json/tabler": "^1.2.51",
+    "@iconify/utils": "^3.1.8",
+    "@resvg/resvg-js": "^2.6.2"
+  }
+}
