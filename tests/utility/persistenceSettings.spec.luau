@@ -115,6 +115,40 @@ return function()
             expect(files["Root/Settings/rayfield.rfld.saving"]).never.to.be.ok()
         end)
 
+        it("leaves settings alone after a read error", function()
+            local path = "Root/Settings/rayfield.rfld"
+            files[path] = "current"
+            files[path .. ".saving"] = "older"
+            filesystem.readfile = function(file)
+                if file == path then
+                    error("read failed")
+                end
+                return files[file]
+            end
+            expect(persistenceSettings.loadSettings(makeWindow())).to.equal(false)
+            expect(files[path]).to.equal("current")
+        end)
+
+        it("keeps the verified settings copy through failed writes and recovery", function()
+            local path = "Root/Settings/rayfield.rfld"
+            filesystem.writefile = function(file, data)
+                files[file] = if file == path then "torn" else data
+            end
+            expect(persistenceSettings.saveSettings(makeWindow())).to.equal(false)
+            expect(files[path .. ".saving"]).to.equal("settings-json")
+            variables.httpService.JSONDecode = function(_, data)
+                if data == "torn" then
+                    error("invalid")
+                end
+                return {}
+            end
+            filesystem.writefile = function(file)
+                files[file] = "torn"
+            end
+            expect(persistenceSettings.loadSettings(makeWindow())).to.equal(true)
+            expect(files[path .. ".saving"]).to.equal("settings-json")
+        end)
+
         it("recovers settings from the parked copy when the real file is torn", function()
             local window = makeWindow()
             files["Root/Settings/rayfield.rfld"] = "torn"

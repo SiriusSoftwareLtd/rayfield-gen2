@@ -30,6 +30,8 @@ local function teardownElements(window, elements)
             window:_unregisterControl(element)
         end
 
+        -- A queued hold timer can run after the release connection is gone.
+        element._holdPress = nil
         -- persistent connections filed via window:ConnectFor
         if element.connections then
             for _, connection in element.connections do

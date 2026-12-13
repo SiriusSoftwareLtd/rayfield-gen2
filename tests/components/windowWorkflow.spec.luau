@@ -707,6 +707,86 @@ return function()
             end)
         end)
 
+        local function checkPendingHold(unload)
+            local w = makeWindow()
+            w:Show()
+            local tab = w:CreateTab({ name = "Main" })
+            local fired = false
+            local bind = tab:CreateKeybind({
+                name = "Hold",
+                value = Enum.KeyCode.H,
+                hold = true,
+                callback = function()
+                    fired = true
+                end,
+            })
+            local original = task.delay
+            local pending
+            task.delay = function(_, callback)
+                pending = callback
+            end
+            bind:_beginHold({ KeyCode = Enum.KeyCode.H, UserInputType = Enum.UserInputType.Keyboard })
+            task.delay = original
+            if unload then
+                w:Unload()
+            else
+                tab:Remove()
+            end
+            pending()
+            expect(fired).to.equal(false)
+        end
+
+        it("cancels pending holds when a tab is removed", function()
+            checkPendingHold(false)
+        end)
+
+        it("cancels pending holds when a window unloads", function()
+            checkPendingHold(true)
+        end)
+
+        it("ignores mouse clicks after clearing toggle", function()
+            local w = makeWindow()
+            w:Show()
+            w.settings.toggleKeybind = Enum.KeyCode.Unknown
+            helpers.services.UserInputService.InputBegan:Fire({
+                KeyCode = Enum.KeyCode.Unknown,
+                UserInputType = Enum.UserInputType.MouseButton1,
+            }, false)
+            expect(w.hidden).to.equal(false)
+        end)
+
+        it("reserves the toggle on keybind creation", function()
+            local w = makeWindow()
+            w:Show()
+            local tab = w:CreateTab({ name = "Main" })
+            local fired = false
+            tab:CreateKeybind({
+                name = "Hotkey",
+                value = w.settings.toggleKeybind,
+                callback = function()
+                    fired = true
+                end,
+            })
+            helpers.services.UserInputService.InputBegan:Fire({
+                KeyCode = w.settings.toggleKeybind,
+                UserInputType = Enum.UserInputType.Keyboard,
+            }, false)
+            expect(fired).to.equal(false)
+        end)
+
+        it("reports failed config promotion", function()
+            local w = makeWindow()
+            w.Load = function()
+                w._loadedConfigPath = "Alt.rfld"
+                return true
+            end
+            w.Save = function()
+                return false
+            end
+            expect(w:_applyNamedConfig("Alt")).to.equal(false)
+            expect(w._loadedConfigPath).to.equal("Alt.rfld")
+        end)
+
         it("clears keybind recording when its tab is removed and keeps the toggle key alive", function()
             local w = makeWindow()
             w:Show()

@@ -18,22 +18,23 @@ function persistenceWrite.tempPathFor(fullPath: string): string
     return fullPath .. parkedExtension
 end
 
--- Executors give us no rename, so this is the next best thing: park a whole copy beside the
--- real file, read it back, then overwrite. Die mid-overwrite and the parked copy is still
--- intact for the next load to pick up. Throws on failure, callers pcall.
-function persistenceWrite.write(dir: string, fullPath: string, contents: string)
-    local tempPath = persistenceWrite.tempPathFor(fullPath)
-
-    filesystem.ensureDir(dir)
-    filesystem.writefile(tempPath, contents)
-
-    -- a short read back means the disk is full or gone. stop here rather than shred the real file
-    if filesystem.readfile(tempPath) ~= contents then
-        error("parked copy did not write cleanly")
+function persistenceWrite.writeVerified(path: string, contents: string)
+    filesystem.writefile(path, contents)
+    if filesystem.readfile(path) ~= contents then
+        error("file did not write cleanly")
     end
+end
 
-    filesystem.writefile(fullPath, contents)
-    pcall(filesystem.delfile, tempPath)
+-- Recovery starts here. Rewriting the parked copy could destroy the only intact file.
+function persistenceWrite.restore(fullPath: string, contents: string)
+    persistenceWrite.writeVerified(fullPath, contents)
+    pcall(filesystem.delfile, persistenceWrite.tempPathFor(fullPath))
+end
+
+function persistenceWrite.write(dir: string, fullPath: string, contents: string)
+    filesystem.ensureDir(dir)
+    persistenceWrite.writeVerified(persistenceWrite.tempPathFor(fullPath), contents)
+    persistenceWrite.restore(fullPath, contents)
 end
 
 return persistenceWrite

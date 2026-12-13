@@ -14,7 +14,7 @@ Stable reads `releases/download/<GEN2_TAG>/bundled.luau` and only serves a body 
 SHA-256 is in `GEN2_SHA256_ALLOWLIST`. Both are vars in `wrangler.jsonc`. If GitHub fails
 or sends anything else, the Worker serves the last copy that passed the check (kept for
 30 days) or a 502. It never serves an unchecked body while either var is set: a malformed
-tag or an allowlist with no valid digest is treated as a failure, not as "no check".
+tag, a pinned tag without an allowlist or a list with no valid digest returns 502.
 With both vars unset it falls back to `releases/latest` and logs a warning on every
 fetch.
 

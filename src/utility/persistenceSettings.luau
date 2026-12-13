@@ -70,41 +70,41 @@ function persistenceSettings.saveSettings(window: SettingsWindow): boolean
 end
 
 -- Decode the settings file. Also hands back the raw text, so a parked copy can be put back.
-local function decodeFile(fullPath: string): (DecodedSettings?, string?)
+local function decodeFile(fullPath: string): (DecodedSettings?, string?, boolean)
     local fileExists = false
-    pcall(function()
+    local checked = pcall(function()
         fileExists = filesystem.isfile(fullPath)
     end)
     if not fileExists then
-        return nil, nil
+        return nil, nil, checked
     end
 
     local readOk, contents = pcall(filesystem.readfile, fullPath)
     if not readOk or type(contents) ~= "string" then
-        return nil, nil
+        return nil, nil, false
     end
 
     local decodeOk, parsed = pcall(variables.httpService.JSONDecode, variables.httpService, contents)
     -- JSONDecode happily returns scalars; a corrupt file must not brick CreateWindow
     if not decodeOk or type(parsed) ~= "table" then
-        return nil, contents
+        return nil, contents, true
     end
 
-    return parsed :: DecodedSettings, contents
+    return parsed :: DecodedSettings, contents, true
 end
 
 function persistenceSettings.loadSettings(window: SettingsWindow): boolean
-    local dir, fullPath = persistenceSettings.getSettingsPath()
+    local _, fullPath = persistenceSettings.getSettingsPath()
 
-    local settings = decodeFile(fullPath)
+    local settings, _, canRecover = decodeFile(fullPath)
 
     -- a save that died mid-overwrite leaves its whole copy parked beside the wreck, so take that
-    if not settings then
+    if not settings and canRecover then
         local parked, parkedRaw = decodeFile(atomic.tempPathFor(fullPath))
         if parked and parkedRaw then
             settings = parked
             -- put it back where it belongs so the next load reads it straight
-            pcall(atomic.write, dir, fullPath, parkedRaw)
+            pcall(atomic.restore, fullPath, parkedRaw)
         end
     end
 

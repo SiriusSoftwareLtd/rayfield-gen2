@@ -1525,7 +1525,8 @@ function Window:_bindKeybind()
         if processed or self._recordingKeybind then
             return -- a keybind element is mid-rebind, dont eat its capture
         end
-        if input.KeyCode == self.settings.toggleKeybind or input.UserInputType == self.settings.toggleKeybind then
+        local toggle = self.settings.toggleKeybind
+        if toggle ~= Enum.KeyCode.Unknown and (input.KeyCode == toggle or input.UserInputType == toggle) then
             self:ToggleHide()
         end
     end)
@@ -1865,8 +1866,14 @@ function Window:_buildSettingsUI()
                     self:Toast({ title = locale.resolve("Pick a configuration to load") })
                     return
                 end
-                if self:_applyNamedConfig(selected) then
+                local loaded, failure = self:_applyNamedConfig(selected)
+                if loaded then
                     self:Toast({ title = locale.resolve("Loaded configuration"), subtitle = selected })
+                elseif failure == "save" then
+                    self:Toast({
+                        title = locale.resolve("Couldn't save the default configuration"),
+                        subtitle = selected,
+                    })
                 else
                     self:Toast({ title = locale.resolve("Couldn't load configuration"), subtitle = selected })
                 end
@@ -2411,8 +2418,12 @@ function Window:_applyNamedConfig(name)
     -- promotion means the default file becomes this config, unbuilt elements included; repoint
     -- the carry-forward so Save doesnt drop flags for elements that havent registered yet
     local _, defaultPath = persistence.getPath(self)
+    local namedPath = self._loadedConfigPath
     self._loadedConfigPath = defaultPath
-    self:Save()
+    if not self:Save() then
+        self._loadedConfigPath = namedPath
+        return false, "save"
+    end
     return true
 end
 
