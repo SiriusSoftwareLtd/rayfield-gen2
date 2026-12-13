@@ -7,8 +7,16 @@
 
 local valueEvents = {}
 
-local supported =
-    { Toggle = true, Slider = true, Dropdown = true, Input = true, Keybind = true, ColorPicker = true, Custom = true }
+local supported = {
+    Toggle = true,
+    Slider = true,
+    Dropdown = true,
+    Priority = true,
+    Input = true,
+    Keybind = true,
+    ColorPicker = true,
+    Custom = true,
+}
 
 local function copy(value)
     return if typeof(value) == "table" then table.clone(value) else value
@@ -22,7 +30,12 @@ local function same(a, b)
         return false
     end
     for index, item in a do
-        if b[index] ~= item then
+        local other = b[index]
+        if type(item) == "table" and type(other) == "table" then
+            if item.Name ~= other.Name or item.Id ~= other.Id or item.Value ~= other.Value then
+                return false
+            end
+        elseif other ~= item then
             return false
         end
     end

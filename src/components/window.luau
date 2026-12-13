@@ -888,6 +888,15 @@ function Window:_setTabSectionsVisible(visible)
     end
 end
 
+function Window:CreateHUD(properties)
+    assert(not self.unloaded, "Cannot create a HUD on an unloaded window.")
+    if self.hud then
+        self.hud:Destroy()
+    end
+    self.hud = require(script.Parent.hud).new(self, properties)
+    return self.hud
+end
+
 function Window:CreateTag(properties)
     assert(not self.unloaded, "Cannot create a tag on an unloaded window.")
     local newTag = require(script.Parent.tag).new(self, properties)
@@ -3309,6 +3318,10 @@ function Window:DestroySubtrees(roots)
 end
 
 function Window:Unload()
+    if self.hud then
+        self.hud:Destroy()
+        self.hud = nil
+    end
     self.unloaded = true
     local lifecycle = require(script.Parent.element)
     for _, tab in self.tabs do

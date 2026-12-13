@@ -339,6 +339,10 @@ function Tab:CreateSlider(properties)
 end
 
 -- Dropdown
+function Tab:CreatePriority(properties)
+    return self:_register(require(script.Parent.priority).new(self, properties), properties)
+end
+
 function Tab:CreateDropdown(properties)
     return self:_register(require(script.Parent.dropdown).new(self, properties), properties, "dropdown")
 end

@@ -138,49 +138,12 @@ function Input.new(tab, properties)
     }, { TextColor3 = "ContentColor", FontFace = "Font" })
 
     -- Right: the field. A faint white pill pinned to the right that hugs its text.
-    self.box = self.window:Create("Frame", {
-        AnchorPoint = Vector2.new(1, 0.5),
-        Position = UDim2.new(1, -7, 0, 20),
-        Size = UDim2.fromOffset(85, 30),
-        BorderSizePixel = 0,
-
-        BackgroundTransparency = 1, -- In = FieldTransparency
-
-        Parent = self.main,
-    }, { BackgroundColor3 = "FieldBackground" })
-
-    self.window:Create("UICorner", {
-        CornerRadius = UDim.new(1, 0),
-        Parent = self.box,
-    })
-
-    self.boxStroke = self.window:Create("UIStroke", {
-        Transparency = 1, -- In = 0.85
-
-        Parent = self.box,
-    }, { Color = "SurfaceStroke" })
+    self.box, self.boxStroke, self.input =
+        require(script.Parent.field)(self.window, self.main, self.value, self.placeholder, self.clearOnFocus)
 
     -- glow behind the box, invisible until a set flashes it green/red
     self.glow = self.window:CreateGlow(self.box, "FieldGlow", 20, 1)
     self._glowIdle = 1 -- glow hidden at rest (used by the set-result flash)
-
-    self.input = self.window:Create("TextBox", {
-        Text = self.value,
-        PlaceholderText = locale.t(self.placeholder),
-        Size = UDim2.new(1, -15, 0, 15),
-        Position = UDim2.new(0.5, 0, 0.5, 0),
-        AnchorPoint = Vector2.new(0.5, 0.5),
-        BackgroundTransparency = 1,
-        BorderSizePixel = 0,
-        TextSize = 15,
-        TextXAlignment = Enum.TextXAlignment.Center,
-        TextTruncate = Enum.TextTruncate.AtEnd,
-        ClearTextOnFocus = self.clearOnFocus,
-
-        TextTransparency = 1, -- In = 0.6
-
-        Parent = self.box,
-    }, { TextColor3 = "ContentColor", FontFace = "Font", PlaceholderColor3 = "PlaceholderColor" })
 
     -- resize to hug the text; numeric mode also strips non-number chars as they're typed
     self.window:ConnectFor(self, self.input:GetPropertyChangedSignal("Text"), function()

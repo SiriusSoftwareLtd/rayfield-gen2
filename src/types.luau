@@ -62,7 +62,7 @@ export type ChangeConnection = {
     Connected: boolean,
     Disconnect: (self: any) -> (),
 }
-type Source = Toggle | Slider | Dropdown | Input | Keybind | ColorPicker | Custom
+type Source = Toggle | Slider | Dropdown | Priority | Input | Keybind | ColorPicker | Custom
 export type Condition = Source | { source: Source, test: (value: any) -> boolean }
 
 export type SectionProps = {
@@ -144,6 +144,32 @@ export type SliderProps = {
     -- dragging is true from the moment the handle is grabbed until it's let go
     callback: ((value: number, dragging: boolean) -> ())?,
 }
+
+export type PriorityItem = { Name: string, Value: string?, Id: (string | number)? }
+
+export type PriorityProps = {
+    name: string?,
+    flag: string?,
+    description: string?,
+    icon: (string | number)?,
+    locked: (boolean | string)?,
+    visibleWhen: Condition?,
+    enabledWhen: Condition?,
+    aliases: { string }?,
+    forgetState: boolean?,
+    items: { PriorityItem }?,
+    valueType: ("text" | "dropdown" | "none")?,
+    valueOptions: { string }?,
+    showValue: boolean?,
+    allowAdd: boolean?,
+    allowRemove: boolean?,
+    allowAddRemove: boolean?,
+    placeholder: string?,
+    valuePlaceholder: string?,
+    callback: ((items: { PriorityItem }) -> ())?,
+}
+
+export type HUDProps = { flagPrefix: string? }
 
 export type DropdownProps = {
     visibleWhen: Condition?,
@@ -348,6 +374,23 @@ export type Slider = Moveable & Caption & Described & Observable<number> & Locka
     Set: (self: Slider, value: number, skipCallback: boolean?) -> (),
 }
 
+export type Priority = Moveable & Caption & Described & Observable<{ PriorityItem }> & Lockable & {
+    value: { PriorityItem },
+    Get: (self: Priority) -> { PriorityItem },
+    Set: (self: Priority, items: { PriorityItem }, skipCallback: boolean?) -> (),
+    Add: (self: Priority, name: string, value: string?) -> (),
+    Remove: (self: Priority, name: string) -> (),
+    SetValue: (self: Priority, name: string, value: string?) -> (),
+    UpdateValueOptions: (self: Priority, options: { string }) -> (),
+    Visible: (self: Priority, visible: boolean) -> (),
+}
+
+export type HUD = {
+    Bind: (self: HUD, toggle: Toggle, options: { pinned: boolean?, key: Enum.KeyCode? }?) -> (),
+    CreateSettings: (self: HUD, tab: Tab) -> (),
+    Destroy: (self: HUD) -> (),
+}
+
 export type Dropdown = Moveable & Caption & Described & Observable<any> & Lockable & {
     value: { string }, -- always stored pruned to the current options, even single-select
     Set: (self: Dropdown, value: string | { string }, skipCallback: boolean?) -> (),
@@ -488,6 +531,7 @@ export type Tab = Lockable & {
     CreateToggle: (self: Tab, props: ToggleProps) -> Toggle,
     CreateSwitch: (self: Tab, props: ToggleProps) -> Toggle,
     CreateSlider: (self: Tab, props: SliderProps) -> Slider,
+    CreatePriority: (self: Tab, props: PriorityProps) -> Priority,
     CreateDropdown: (self: Tab, props: DropdownProps) -> Dropdown,
     CreateInput: (self: Tab, props: InputProps) -> Input,
     CreateKeybind: (self: Tab, props: KeybindProps) -> Keybind,
@@ -509,6 +553,7 @@ export type Window = {
     CreateTab: (self: Window, props: TabProps) -> Tab,
     -- sidebar layout only; does nothing under the top strip
     CreateSection: (self: Window, props: SectionProps) -> TabSection,
+    CreateHUD: (self: Window, props: HUDProps?) -> HUD,
     CreateTag: (self: Window, props: TagProps) -> Tag,
     Notify: (self: Window, props: NotifyProps) -> (),
     Toast: (self: Window, props: ToastProps) -> (),
