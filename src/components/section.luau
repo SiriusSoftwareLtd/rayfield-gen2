@@ -9,6 +9,8 @@ local Section = {}
 Section.__index = Section
 Section.__type = "Section"
 
+local variables = require(script.Parent.Parent.utility.variables)
+local motion = TweenInfo.new(0.32, Enum.EasingStyle.Quart, Enum.EasingDirection.Out)
 local constants = require(script.Parent.Parent.utility.constants)
 local flagNames = require(script.Parent.Parent.utility.flagNames)
 local moveable = require(script.Parent.Parent.utility.moveable)
@@ -47,14 +49,20 @@ function Section.new(tab, properties)
         self.forgetState = properties.forgetState or properties.ForgetState or tab.forgetState
         self.flag = properties.flag or properties.Flag or ("section_" .. flagNames.deriveFlagFromName(self.name))
         self.window:_registerControl(self)
+        -- The list positions a fixed slot. Only the image inside it rotates.
+        local slot = self.window:Create("Frame", {
+            BackgroundTransparency = 1,
+            Size = UDim2.fromOffset(16, 16),
+            LayoutOrder = 2,
+            Parent = self.main,
+        })
         self.chevron = self.window:Create("ImageLabel", {
             Size = UDim2.fromOffset(16, 16),
             BackgroundTransparency = 1,
             Image = "rbxassetid://" .. tostring(constants.icons.chevron),
             ImageTransparency = 1,
-            Rotation = if self.collapsed then 90 else 180,
-            LayoutOrder = 2,
-            Parent = self.main,
+            Rotation = if self.collapsed then 0 else 180,
+            Parent = slot,
         }, { ImageColor3 = "ContentColor" })
         self.window:ConnectFor(self, self.main.MouseButton1Click, function()
             self:Toggle()
@@ -112,15 +120,118 @@ function Section.new(tab, properties)
     return self
 end
 
+-- Temporarily give the header and its rows one clipped layout slot. Keeping the
+-- header in the slot accounts for the last list gap, even at zero body height.
+function Section:_beginFold()
+    local host = self.tab
+    local padding = (host.tabPageLayout or host.layout).Padding
+    local rows = { self.main }
+    local closed = self.main.Size.Y.Offset
+    local height = closed
+    local function include(frame)
+        if frame.Visible then
+            table.insert(rows, frame)
+            height += padding.Offset + frame.AbsoluteSize.Y
+        end
+    end
+
+    local first = assert(table.find(host.elements, self), "Section is no longer in its container")
+    for index = first + 1, #host.elements do
+        local child = host.elements[index]
+        if child.__type == "Section" then
+            break
+        end
+        include(child.main)
+        if child.descriptor then
+            include(child.descriptor.main)
+        end
+    end
+
+    local clip = Instance.new("Frame")
+    clip.Name = "SectionFold"
+    clip.BackgroundTransparency = 1
+    clip.ClipsDescendants = true
+    clip.LayoutOrder = self.main.LayoutOrder
+    clip.Size = UDim2.new(1, 0, 0, if self.collapsed then height else closed)
+    local layout = Instance.new("UIListLayout")
+    layout.SortOrder = Enum.SortOrder.LayoutOrder
+    layout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+    layout.Padding = padding
+    layout.Parent = clip
+    clip.Parent = host.tabPage
+    for _, row in rows do
+        row.Parent = clip
+    end
+    self._fold = { clip = clip, rows = rows, closed = closed, height = height }
+    host._folding = self
+end
+
+function Section:_finishFold()
+    local fold = self._fold
+    if not fold then
+        return
+    end
+    self._fold = nil
+    self.tab._folding = nil
+    fold.connection:Disconnect()
+    fold.tween:Cancel()
+    fold.arrow:Cancel()
+    self.chevron.Rotation = if self.collapsed then 0 else 180
+    for _, row in fold.rows do
+        if row.Parent == fold.clip then
+            row.Parent = self.tab.tabPage
+        end
+    end
+    fold.clip:Destroy()
+    self.tab:_refreshVisibility()
+end
+
+function Section:_animateFold()
+    local host = self.tab
+    if not self._fold then
+        -- Expansion needs real rows for measurement. Collapse keeps the current
+        -- rows visible until the clip has covered them.
+        if not self.collapsed then
+            host:_refreshVisibility()
+        end
+        self:_beginFold()
+    else
+        self._fold.connection:Disconnect()
+        self._fold.tween:Cancel()
+        self._fold.arrow:Cancel()
+    end
+    local fold = self._fold
+    local target = if self.collapsed then fold.closed else fold.height
+    local tween = variables.tweenService:Create(fold.clip, motion, { Size = UDim2.new(1, 0, 0, target) })
+    fold.tween = tween
+    fold.arrow = variables.tweenService:Create(self.chevron, motion, { Rotation = if self.collapsed then 0 else 180 })
+    fold.connection = tween.Completed:Connect(function()
+        if self._fold == fold and fold.tween == tween then
+            self:_finishFold()
+        end
+    end)
+    fold.arrow:Play()
+    tween:Play()
+end
+
 function Section:SetCollapsed(collapsed)
     if self._destroyed or not self.collapsible or typeof(collapsed) ~= "boolean" or self.collapsed == collapsed then
         return
     end
 
+    local active = self.tab._folding
+    if active and active ~= self then
+        active:_finishFold()
+    end
     self.collapsed = collapsed
     self.value = collapsed
-    self.chevron.Rotation = if collapsed then 90 else 180
-    self.tab:_refreshVisibility()
+    if self.window.hidden or self.window._loading or self.window._searching or not self.main.Visible then
+        self:_finishFold()
+        self.chevron.Rotation = if collapsed then 0 else 180
+        self.tab:_refreshVisibility()
+    else
+        self:_animateFold()
+    end
     self.window:_persist(self)
 end
 

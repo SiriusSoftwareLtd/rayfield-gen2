@@ -247,6 +247,11 @@ function search.open(window)
     if window._searching or window.minimised or not window:_interactive() then
         return
     end
+    for _, tab in window.tabs do
+        if tab._folding then
+            tab._folding:_finishFold()
+        end
+    end
     window._searching = true
 
     gatherUnits(window)

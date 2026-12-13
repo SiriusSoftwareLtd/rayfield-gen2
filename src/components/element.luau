@@ -14,6 +14,12 @@ local Descriptor = require(script.Parent.descriptor)
 
 local element = {}
 
+local function settle(host)
+    if host._folding then
+        host._folding:_finishFold()
+    end
+end
+
 local function refresh(control, folded)
     control._folded = folded
     local visible = not folded and control._visible ~= false and control._conditionVisible ~= false
@@ -26,6 +32,7 @@ end
 
 -- Membership follows the current order, including after moves and section removal.
 function element.refreshVisibility(host)
+    settle(host)
     local folded = false
     for _, child in host.elements do
         if child.__type == "Section" then
@@ -40,6 +47,7 @@ function element.refreshVisibility(host)
 end
 
 local function setVisible(self, visible)
+    settle(self.tab)
     self._visible = visible
     refresh(self, self._folded)
     search.refresh(self.window)
@@ -125,6 +133,7 @@ local function setIcon(self, icon)
 end
 
 local function setDescription(self, text)
+    settle(self.tab)
     self.description = text
     local w = self.window
     search.refresh(w)
@@ -159,6 +168,9 @@ function element.teardown(window, elements)
     for _, child in elements do
         if child._destroyed then
             continue
+        end
+        if child._fold then
+            child:_finishFold()
         end
         child._destroyed = true
         if child.__type == "Group" then
@@ -214,6 +226,7 @@ local function destroy(self)
     if window._searching then
         search.close(window)
     end
+    settle(host)
     table.remove(host.elements, index)
     element.teardown(window, { self })
     if self.descriptor then
@@ -230,6 +243,7 @@ local function destroy(self)
 end
 
 function element.attach(control, props)
+    settle(control.tab)
     props = if type(props) == "table" then props else {}
     control.aliases = props.aliases or props.Aliases
     control.Destroy = destroy
