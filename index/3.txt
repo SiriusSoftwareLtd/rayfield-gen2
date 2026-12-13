@@ -1,6 +1,11 @@
-RF1 3 62
+RF2 3 79
+#3
 t360
+#7
 t360-view
-t3d-cube-sphere
-t3d-cube-sphere-off
+#8
 t3d-rotate
+#12
+t3d-cube-sphere
+#15
+t3d-cube-sphere-off

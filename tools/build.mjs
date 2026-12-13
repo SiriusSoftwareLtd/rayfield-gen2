@@ -36,7 +36,9 @@ for (const [id, pack] of Object.entries({ lucide: 'lucide', phosphor: 'ph', tabl
 }
 mkdirSync(join(root,'index'),{recursive:true})
 for (const [bucket, rows] of catalog) {
-  const content = rows.join('\n')+'\n'
-  writeFileSync(join(root,'index',bucket+'.txt'),'RF1 '+bucket+' '+content.length+'\n'+content)
+  // Nearby spellings can only differ in length by one.
+  const groups = Object.groupBy(rows, row => row.replaceAll('-', '').length - 1)
+  const content = Object.entries(groups).map(([n, lines]) => '#'+n+'\n'+lines.join('\n')+'\n').join('')
+  writeFileSync(join(root,'index',bucket+'.txt'),'RF2 '+bucket+' '+content.length+'\n'+content)
 }
 console.log('total',Object.values(counts).reduce((a,b)=>a+b))
