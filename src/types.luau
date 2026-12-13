@@ -25,6 +25,7 @@ export type WindowConfiguration = {
 }
 
 export type WindowProps = {
+    tagAlignment: ("left" | "right")?,
     name: string?,
     subtitle: string?,
     theme: Theme?,
@@ -43,6 +44,8 @@ export type WindowProps = {
 }
 
 export type TabProps = {
+    locked: (boolean | string)?,
+    Locked: (boolean | string)?,
     name: string?,
     icon: (string | number)?,
 }
@@ -98,6 +101,8 @@ export type GroupProps = {
 export type ButtonProps = {
     visibleWhen: Condition?,
     aliases: { string }?,
+    locked: (boolean | string)?,
+    Locked: (boolean | string)?,
     enabledWhen: Condition?,
     name: string?,
     description: string?,
@@ -108,6 +113,8 @@ export type ButtonProps = {
 export type ToggleProps = {
     visibleWhen: Condition?,
     aliases: { string }?,
+    locked: (boolean | string)?,
+    Locked: (boolean | string)?,
     enabledWhen: Condition?,
     name: string?,
     description: string?,
@@ -121,6 +128,8 @@ export type ToggleProps = {
 export type SliderProps = {
     visibleWhen: Condition?,
     aliases: { string }?,
+    locked: (boolean | string)?,
+    Locked: (boolean | string)?,
     enabledWhen: Condition?,
     name: string?,
     description: string?,
@@ -139,6 +148,8 @@ export type SliderProps = {
 export type DropdownProps = {
     visibleWhen: Condition?,
     aliases: { string }?,
+    locked: (boolean | string)?,
+    Locked: (boolean | string)?,
     enabledWhen: Condition?,
     name: string?,
     description: string?,
@@ -155,6 +166,8 @@ export type DropdownProps = {
 export type InputProps = {
     visibleWhen: Condition?,
     aliases: { string }?,
+    locked: (boolean | string)?,
+    Locked: (boolean | string)?,
     enabledWhen: Condition?,
     name: string?,
     description: string?,
@@ -176,6 +189,8 @@ export type InputProps = {
 export type KeybindProps = {
     visibleWhen: Condition?,
     aliases: { string }?,
+    locked: (boolean | string)?,
+    Locked: (boolean | string)?,
     enabledWhen: Condition?,
     name: string?,
     description: string?,
@@ -193,6 +208,8 @@ export type KeybindProps = {
 export type ColorPickerProps = {
     visibleWhen: Condition?,
     aliases: { string }?,
+    locked: (boolean | string)?,
+    Locked: (boolean | string)?,
     enabledWhen: Condition?,
     name: string?,
     description: string?,
@@ -450,6 +467,8 @@ export type Custom = Moveable & Lockable & Observable<CustomValue> & {
 export type CustomProps = {
     visibleWhen: Condition?,
     aliases: { string }?,
+    locked: (boolean | string)?,
+    Locked: (boolean | string)?,
     enabledWhen: Condition?,
     name: string?,
     height: number?,
@@ -460,7 +479,7 @@ export type CustomProps = {
     update: ((frame: Frame, value: CustomValue, theme: Theme) -> ())?,
     callback: ((value: CustomValue) -> ())?,
 }
-export type Tab = {
+export type Tab = Lockable & {
     CreateCustom: (self: Tab, props: CustomProps) -> Custom,
     Select: (self: Tab, noAnimation: boolean?) -> (),
     Deselect: (self: Tab, noAnimation: boolean?) -> (),
@@ -515,6 +534,7 @@ export type Window = {
 }
 
 export type Rayfield = {
+    RegisterIcons: (self: Rayfield, provider: string, icons: { [string]: string }) -> (),
     CreateWindow: (self: Rayfield, props: WindowProps) -> Window,
 }
 

@@ -124,7 +124,7 @@ end
 local function collectUnits(window)
     local units = {}
     for _, tab in window.tabs do
-        if tab.neglectSelector then
+        if tab.neglectSelector or tab.locked then
             continue
         end
         for _, element in tab.elements do
@@ -230,6 +230,15 @@ local function restoreUnits(window)
         end
     end
     window._searchUnits = {}
+end
+
+-- A tab lock changes which controls belong in the results, including whole groups.
+function search.regroup(window)
+    if window._searching then
+        restoreUnits(window)
+        gatherUnits(window)
+        applyFilter(window, window.searchInput.Text)
+    end
 end
 
 function search.refresh(window)

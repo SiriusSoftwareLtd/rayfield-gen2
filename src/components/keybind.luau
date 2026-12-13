@@ -223,7 +223,7 @@ function Keybind.new(tab, properties)
     -- when the input was already consumed (typing in a box, core UI), so we skip it either way
     -- and keybinds never go off mid-type.
     self.window:ConnectFor(self, variables.userInputService.InputBegan, function(input, processed)
-        if processed or self.locked then
+        if processed or self.locked or self.tab.locked then
             return
         end
         if self.recording then

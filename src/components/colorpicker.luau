@@ -15,6 +15,7 @@ local valueEvents = require(utility.valueEvents)
 
 -- Variables
 local variables = require(utility.variables)
+local pointerDrag = require(utility.pointerDrag)
 local functions = require(utility.functions)
 local moveable = require(utility.moveable)
 local lockable = require(utility.lockable)
@@ -795,41 +796,21 @@ function ColorPicker:_buildPicker()
         Parent = self.alphaBox,
     }, { TextColor3 = "ContentColor", FontFace = "Font", PlaceholderColor3 = "PlaceholderColor" })
 
-    self.window:ConnectFor(self, self.mapInteract.InputBegan, function(input)
-        if
-            input.UserInputType == Enum.UserInputType.MouseButton1
-            or input.UserInputType == Enum.UserInputType.Touch
-        then
-            self:_beginDrag("sat", input.UserInputType == Enum.UserInputType.MouseButton1)
-        end
-    end)
-
-    self.window:ConnectFor(self, self.hueInteract.InputBegan, function(input)
-        if
-            input.UserInputType == Enum.UserInputType.MouseButton1
-            or input.UserInputType == Enum.UserInputType.Touch
-        then
-            self:_beginDrag("hue", input.UserInputType == Enum.UserInputType.MouseButton1)
-        end
-    end)
-
-    self.window:ConnectFor(self, self.alphaInteract.InputBegan, function(input)
-        if
-            input.UserInputType == Enum.UserInputType.MouseButton1
-            or input.UserInputType == Enum.UserInputType.Touch
-        then
-            self:_beginDrag("alpha", input.UserInputType == Enum.UserInputType.MouseButton1)
-        end
-    end)
-
-    self.window:ConnectFor(self, variables.userInputService.InputEnded, function(input)
-        if
-            (input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch)
-            and self._drag
-        then
-            self:_endDrag()
-        end
-    end)
+    for region, target in { sat = self.mapInteract, hue = self.hueInteract, alpha = self.alphaInteract } do
+        self.window:ConnectFor(self, target.InputBegan, function(input)
+            if not self._isOpen or self._drag then
+                return
+            end
+            if
+                input.UserInputType == Enum.UserInputType.MouseButton1
+                or input.UserInputType == Enum.UserInputType.Touch
+            then
+                self._drag = region
+                self:_setHeld(region)
+                pointerDrag(self, input, ColorPicker._pump, true)
+            end
+        end)
+    end
 
     -- commit the field on enter/click-away, parsing whatever format they typed. anything
     -- unrecognised just snaps back to the current colour.
@@ -850,43 +831,6 @@ function ColorPicker:_buildPicker()
         else
             self.alphaInput.Text = tostring(math.round(self.alpha * 100)) .. "%"
         end
-    end)
-end
-
--- start following the mouse for the given region ("sat" or "hue"). Mirrors the slider: one
--- RenderStepped loop that self-terminates if the window unloads mid-drag. For a mouse drag
--- it also bails the moment the button is up, so a dropped InputEnded cant leave it running.
-function ColorPicker:_beginDrag(region, isMouse)
-    -- the interacts stay visible through the close fade, so a click landing in that window
-    -- would drag a picker thats already shut
-    if not self._isOpen then
-        return
-    end
-    self._drag = region
-    self._dragIsMouse = isMouse
-    self:_setHeld(region)
-    self:_pump()
-
-    if self._dragConnection then
-        self._dragConnection:Disconnect()
-        self._dragConnection = nil
-    end
-
-    self._dragConnection = variables.runService.RenderStepped:Connect(function()
-        local mouseReleased = self._dragIsMouse
-            and not variables.userInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton1)
-        if self.window.unloaded or not self._drag or mouseReleased then
-            if mouseReleased then
-                self:_endDrag()
-                return
-            end
-            if self._dragConnection then
-                self._dragConnection:Disconnect()
-                self._dragConnection = nil
-            end
-            return
-        end
-        self:_pump()
     end)
 end
 
@@ -928,8 +872,8 @@ function ColorPicker:_mouseLocation()
     return mouse
 end
 
--- read the mouse for the active region, update the stored channels and repaint
-function ColorPicker:_pump()
+-- Touch InputObject.Position is already in GUI coordinates.
+function ColorPicker:_pump(touchPosition)
     -- the branches below mutate these in place
     local prevHue, prevSat, prevVal, prevAlpha = self.hue, self.sat, self.val, self.alpha
 
@@ -938,7 +882,7 @@ function ColorPicker:_pump()
         if size.X <= 0 or size.Y <= 0 then
             return
         end
-        local mouse = self:_mouseLocation()
+        local mouse = touchPosition or self:_mouseLocation()
         self.sat = clamp01((mouse.X - self.map.AbsolutePosition.X) / size.X)
         self.val = 1 - clamp01((mouse.Y - self.map.AbsolutePosition.Y) / size.Y)
     elseif self._drag == "hue" then
@@ -946,14 +890,14 @@ function ColorPicker:_pump()
         if height <= 0 then
             return
         end
-        local mouse = self:_mouseLocation()
+        local mouse = touchPosition or self:_mouseLocation()
         self.hue = clamp01((mouse.Y - self.hueBar.AbsolutePosition.Y) / height)
     elseif self._drag == "alpha" then
         local height = self.alphaBar.AbsoluteSize.Y
         if height <= 0 then
             return
         end
-        local mouse = self:_mouseLocation()
+        local mouse = touchPosition or self:_mouseLocation()
         -- top of the bar is fully opaque (alpha 1), bottom is clear (alpha 0)
         self.alpha = 1 - clamp01((mouse.Y - self.alphaBar.AbsolutePosition.Y) / height)
     else

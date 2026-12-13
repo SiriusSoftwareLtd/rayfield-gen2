@@ -11,7 +11,49 @@ local variables = require(script.Parent.variables)
 type AvatarCallback = imageCache.AvatarCallback
 type PreloadCallback = imageCache.PreloadCallback
 
+local constants = require(script.Parent.constants)
 local image = {}
+
+type Pack = { [string]: string }
+local builtins: Pack = {}
+for name, id in constants.icons do
+    builtins[name :: string] = tostring(id) .. ".png"
+end
+for _, name in
+    { "priority-grip", "priority-add", "priority-remove", "priority-list", "hud-pin", "hud-keyboard", "hud-settings" }
+do
+    builtins[name] = name .. ".png"
+end
+local packs: { [string]: Pack } = { rayfield = builtins }
+
+-- Third-party packs use local PNGs. Only the built-in manifest starts a download.
+function image.registerIcons(provider: string, icons: Pack)
+    assert(provider:match("^[%w_%-]+$") and provider ~= "rayfield", "Invalid or reserved icon provider")
+    local pack: Pack = {}
+    for name, value in icons do
+        assert(type(name) == "string" and name:match("^[%w_%-]+$"), "Invalid icon name")
+        assert(
+            type(value) == "string" and value:match("^[%w_%-][%w_%.%-/ ]*%.png$") and not value:find("..", 1, true),
+            "Expected a relative PNG path"
+        )
+        pack[name] = value
+    end
+    packs[provider] = pack
+end
+
+local function named(value: unknown): (string?, string?)
+    if type(value) == "string" then
+        local provider, name = value:match("^([%w_%-]+):([%w_%-]+)$")
+        if provider and name then
+            local pack = packs[provider]
+            return provider, if pack then pack[name] else nil
+        end
+    end
+    return nil, nil
+end
+
+type Requests = { [string]: string }
+local requests: { [Instance]: Requests } = setmetatable({}, { __mode = "k" }) :: any
 
 image.rewrites = imageCache.rewrites
 image.onBlock = nil :: ((unknown) -> ())?
@@ -75,6 +117,37 @@ function image.assign(instance: Instance, property: string, value: unknown)
         target[property] = value
         return
     end
+    local pending = requests[instance]
+    if pending then
+        pending[property] = nil
+    end
+    local provider, file = named(value)
+    if provider then
+        -- A pending numeric icon must never overwrite a named replacement.
+        for _, waiting in image.pending do
+            local properties = waiting[instance]
+            if properties then
+                properties[property] = nil
+            end
+        end
+        target[property] = ""
+        if not file or type(getfenv().getcustomasset) ~= "function" then
+            return
+        end
+        local active: Requests = pending or {}
+        requests[instance] = active
+        active[property] = value :: string
+        task.spawn(function()
+            local uri = imageCache.named(file, provider == "rayfield")
+            if active[property] == value then
+                active[property] = nil
+                if uri then
+                    target[property] = uri
+                end
+            end
+        end)
+        return
+    end
     target[property] = image.resolve(value)
     -- in secure mode an un-cached icon resolves blank; remember it so it appears once cached
     if variables.secureMode and not settled then
@@ -117,6 +190,13 @@ imageCache.onCached = function(id: number)
 end
 
 function image.resolve(value: unknown): string
+    local provider, file = named(value)
+    if provider then
+        if not file then
+            return ""
+        end
+        return imageCache.named(file, provider == "rayfield") or ""
+    end
     if value == nil or value == 0 or value == "" then
         return ""
     end

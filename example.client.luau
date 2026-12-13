@@ -49,6 +49,8 @@ local home = window:CreateTab({ name = "Home", icon = 93364949241311 })
 
 -- Optional developer controls. Enable this block to try the APIs in Studio.
 if script:GetAttribute("DeveloperControls") then
+    window:CreateTag({ text = "Preview" })
+    window:CreateTab({ name = "Locked", locked = "This tab is locked" })
     home:CreateSection({ name = "Audio", collapsible = true, flag = "AudioCollapsed" })
     local music = home:CreateToggle({ name = "Music", value = true })
     local volume = home:CreateInput({ name = "Volume", value = "80", min = 0, max = 100, visibleWhen = music })

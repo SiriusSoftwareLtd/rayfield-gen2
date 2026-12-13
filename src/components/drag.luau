@@ -115,25 +115,21 @@ function Drag.new(window, properties)
 
     self.window:Connect(self.drag.MouseEnter, function()
         if not dragging and not self.window.hidden then
-            variables.tweenService
-                :Create(
-                    self.dragCosmetic,
-                    TweenInfo.new(0.25, Enum.EasingStyle.Back, Enum.EasingDirection.Out),
-                    { BackgroundTransparency = 0.5, Size = UDim2.new(0, 120, 0, 4) }
-                )
-                :Play()
+            self.window:_transition(
+                self.dragCosmetic,
+                TweenInfo.new(0.25, Enum.EasingStyle.Back, Enum.EasingDirection.Out),
+                { BackgroundTransparency = 0.5, Size = UDim2.new(0, 120, 0, 4) }
+            )
         end
     end)
 
     self.window:Connect(self.drag.MouseLeave, function()
         if not dragging and not self.window.hidden then
-            variables.tweenService
-                :Create(
-                    self.dragCosmetic,
-                    TweenInfo.new(0.25, Enum.EasingStyle.Back, Enum.EasingDirection.Out),
-                    { BackgroundTransparency = 0.7, Size = UDim2.new(0, 100, 0, 4) }
-                )
-                :Play()
+            self.window:_transition(
+                self.dragCosmetic,
+                TweenInfo.new(0.25, Enum.EasingStyle.Back, Enum.EasingDirection.Out),
+                { BackgroundTransparency = 0.7, Size = UDim2.new(0, 100, 0, 4) }
+            )
         end
     end)
 
@@ -150,19 +146,17 @@ function Drag.new(window, properties)
             return
         end
 
-        variables.tweenService
-            :Create(
-                self.dragCosmetic,
-                TweenInfo.new(0.35, Enum.EasingStyle.Back, Enum.EasingDirection.Out),
-                { Size = UDim2.new(0, 100, 0, 4), BackgroundTransparency = 0.7 }
-            )
-            :Play()
+        self.window:_transition(
+            self.dragCosmetic,
+            TweenInfo.new(0.35, Enum.EasingStyle.Back, Enum.EasingDirection.Out),
+            { Size = UDim2.new(0, 100, 0, 4), BackgroundTransparency = 0.7 }
+        )
 
         -- main lags while dragging, so settle both into line on release
         local settle = TweenInfo.new(0.3, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
         local mainTarget, dragTarget = getTargets()
-        variables.tweenService:Create(self.window.main, settle, { Position = mainTarget }):Play()
-        variables.tweenService:Create(self.drag, settle, { Position = dragTarget }):Play()
+        self.window:_transition(self.window.main, settle, { Position = mainTarget })
+        self.window:_transition(self.drag, settle, { Position = dragTarget })
     end
 
     self.window:Connect(self.dragInteract.InputBegan, function(input, processed)
@@ -188,13 +182,11 @@ function Drag.new(window, properties)
                 + self.window.main.AbsoluteSize * self.window.main.AnchorPoint
                 - variables.userInputService:GetMouseLocation()
             if not self.window.hidden then
-                variables.tweenService
-                    :Create(
-                        self.dragCosmetic,
-                        TweenInfo.new(0.35, Enum.EasingStyle.Back, Enum.EasingDirection.Out),
-                        { Size = UDim2.new(0, 110, 0, 4), BackgroundTransparency = 0 }
-                    )
-                    :Play()
+                self.window:_transition(
+                    self.dragCosmetic,
+                    TweenInfo.new(0.35, Enum.EasingStyle.Back, Enum.EasingDirection.Out),
+                    { Size = UDim2.new(0, 110, 0, 4), BackgroundTransparency = 0 }
+                )
             end
         end
     end)
@@ -228,6 +220,12 @@ function Drag.new(window, properties)
         end
 
         local mainTarget, dragTarget = getTargets()
+
+        if self.window.settings.reducedMotion then
+            self.window.main.Position = mainTarget
+            self.drag.Position = dragTarget
+            return
+        end
 
         self.window.main.Position = self.window.main.Position:Lerp(mainTarget, 1 - mainRemaining ^ dt)
         self.drag.Position = self.drag.Position:Lerp(dragTarget, 1 - barRemaining ^ dt)

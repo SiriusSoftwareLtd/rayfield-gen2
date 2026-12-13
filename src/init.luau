@@ -74,6 +74,10 @@ type WindowModule = { new: (types.WindowProps) -> types.Window }
 
 local rayfield = {} :: Rayfield
 
+function rayfield:RegisterIcons(provider, icons)
+    image.registerIcons(provider, icons)
+end
+
 local function createBanner()
     local ui = Instance.new("ScreenGui")
     ui.Name = variables.httpService:GenerateGUID(false)

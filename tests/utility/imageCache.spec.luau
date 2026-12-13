@@ -85,6 +85,17 @@ return function()
             task.wait = originalWait
         end)
 
+        it("only serves a hosted PNG through getcustomasset", function()
+            getfenv().getcustomasset = function(file)
+                return "custom://" .. file
+            end
+            local file = pathUtility.join(variables.fileSystemManager:getAssetsFolder(), "priority-grip.png")
+            expect(imageCache.named("priority-grip.png", true)).to.equal("custom://" .. file)
+            expect(files[file]:sub(-24)).to.equal("assets/priority-grip.png")
+            getfenv().getcustomasset = nil
+            expect(imageCache.named("priority-grip.png", true)).to.equal(nil)
+        end)
+
         it("returns all failures when custom assets are unavailable", function()
             getfenv().getcustomasset = nil
             local settled

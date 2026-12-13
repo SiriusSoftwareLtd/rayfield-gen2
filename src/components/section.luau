@@ -225,7 +225,13 @@ function Section:SetCollapsed(collapsed)
     end
     self.collapsed = collapsed
     self.value = collapsed
-    if self.window.hidden or self.window._loading or self.window._searching or not self.main.Visible then
+    if
+        self.window.settings.reducedMotion
+        or self.window.hidden
+        or self.window._loading
+        or self.window._searching
+        or not self.main.Visible
+    then
         self:_finishFold()
         self.chevron.Rotation = if collapsed then 0 else 180
         self.tab:_refreshVisibility()

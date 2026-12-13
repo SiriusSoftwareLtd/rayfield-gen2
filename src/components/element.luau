@@ -266,6 +266,10 @@ function element.attach(control, props)
     bind(control, props.visibleWhen, "_conditionVisible")
     if control.Lock then
         control.SetEnabled = setEnabled
+        local locked = props.locked or props.Locked
+        if locked then
+            control:Lock(if type(locked) == "string" then locked else nil)
+        end
         bind(control, props.enabledWhen, "_conditionEnabled")
     end
 end

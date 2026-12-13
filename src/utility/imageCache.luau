@@ -31,6 +31,9 @@ local assetResolver = variables.assetResolver
 -- raw host, not the /blob/ page: that 302s and executors that dont follow redirects
 -- would cache the redirect body instead of the png
 local assetBase = "https://raw.githubusercontent.com/SiriusSoftwareLtd/rayfield-gen2/main/assets/"
+-- Pin the named pack so preview builds can load the same files as releases.
+local namedBase =
+    "https://raw.githubusercontent.com/SiriusSoftwareLtd/rayfield-gen2/cbb09f7d5c67e769fdee82ab5910e78f2642fadf/assets/"
 local headshotPx = 48
 local thumbEndpoint =
     "https://thumbnails.roblox.com/v1/users/avatar-headshot?userIds=%d&size=%dx%d&format=Png&isCircular=false"
@@ -70,6 +73,30 @@ local function cacheFile(filePath: string, url: string): string?
     end
     local ok, uri = pcall(getfenv().getcustomasset, filePath)
     return if ok and type(uri) == "string" then uri else nil
+end
+
+-- Both hosted and local named icons require getcustomasset in every mode.
+local namedUris: { [string]: string } = {}
+function imageCache.named(file: string, builtin: boolean): string?
+    local getAsset = getfenv().getcustomasset
+    if type(getAsset) ~= "function" then
+        return nil
+    end
+    local location = if builtin then path.join(cacheFolder, file) else file
+    if namedUris[location] then
+        return namedUris[location]
+    end
+    local ok, uri = pcall(function()
+        if builtin then
+            return cacheFile(location, namedBase .. file)
+        end
+        return getAsset(location)
+    end)
+    if ok and type(uri) == "string" and uri ~= "" then
+        namedUris[location] = uri
+        return uri
+    end
+    return nil
 end
 
 local function avatarPath(userId: number): string

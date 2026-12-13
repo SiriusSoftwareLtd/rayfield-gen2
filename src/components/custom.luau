@@ -57,7 +57,7 @@ end
 
 function Custom:Connect(signal, callback)
     return self.window:ConnectFor(self, signal, function(...)
-        if not self.locked and not self._destroyed then
+        if not self.locked and not self.tab.locked and not self._destroyed then
             callback(...)
         end
     end)
