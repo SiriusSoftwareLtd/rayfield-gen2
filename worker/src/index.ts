@@ -13,9 +13,8 @@
 //                          x-cache-bypass header carries this value.
 //
 // Both vars live in wrangler.jsonc, so a release only reaches players once the pin there
-// moves and the Worker is deployed. A set var that cannot be used (a malformed tag, an
-// allowlist with no valid digest) fails closed: the last verified copy is served, or
-// nothing is. Only with both vars unset does stable fall back to `releases/latest`, the
+// moves and the Worker is deployed. A set var that cannot be used (a malformed tag or a
+// missing or unusable digest for a pinned tag) fails closed with a 502. Only with both vars unset does stable fall back to `releases/latest`, the
 // newest release that is not a prerelease, with a warning logged on every origin fetch.
 //
 // Preview reads a rolling `preview` tag whose assets are replaced on every build, so it
@@ -60,7 +59,7 @@ const SECURITY_HEADERS: Record<string, string> = {
 type Plan =
   // fetch this asset; `allowlist` null means the body is served unverified
   | { ok: true; asset: string; ref: string; source: string; allowlist: Set<string> | null }
-  // the config is set but unusable: never fetch, serve the last verified copy or nothing
+  // the config is set but unusable: never fetch or serve a cached body
   | { ok: false; ref: string; source: string; reason: string };
 
 type ChannelName = "stable" | "preview";
@@ -107,7 +106,7 @@ function planStable(env: Env): Plan {
   }
 
   if (allowlist === null) {
-    console.warn(JSON.stringify({ msg: "gen2 stable pinned without an allowlist; serving unverified", tag: tagVar }));
+    return { ok: false, ref: tagVar, source: `releases/${tagVar}`, reason: "GEN2_SHA256_ALLOWLIST is missing" };
   }
   return {
     ok: true,
@@ -170,16 +169,16 @@ function plain(body: string, status: number, extra: Record<string, string> = {})
 type Fetched = { body: string; digest: string } | { body: null; status: number };
 
 async function fetchAsset(asset: string): Promise<Fetched> {
-  let res: Response;
+  let body: string;
   try {
     // no-store: the response cache below is the only cache, and it only ever holds a body
     // that passed the checks. The subrequest cache would store a 404 or an error page too.
-    res = await fetch(asset, { redirect: "follow", cache: "no-store" });
+    const res = await fetch(asset, { redirect: "follow", cache: "no-store" });
+    if (!res.ok) return { body: null, status: res.status };
+    body = await res.text();
   } catch {
     return { body: null, status: 0 };
   }
-  if (!res.ok) return { body: null, status: res.status };
-  const body = await res.text();
   if (!looksLikeLuau(body)) return { body: null, status: -1 };
   return { body, digest: await sha256Hex(body) };
 }
@@ -187,7 +186,7 @@ async function fetchAsset(asset: string): Promise<Fetched> {
 async function serve(channel: ChannelName, env: Env, ctx: ExecutionContext, bypass: boolean): Promise<Response> {
   const plan = channel === "stable" ? planStable(env) : planPreview();
   const integrity = plan.ok && plan.allowlist ? "sha256-allowlist" : "unverified";
-  const allowlist = plan.ok ? plan.allowlist : parseAllowlist(env.GEN2_SHA256_ALLOWLIST);
+  const allowlist = plan.ok ? plan.allowlist : null;
 
   // A fixed host, so www and the apex share one entry. The ref is part of the key, so
   // moving the pin never serves a copy fetched under the old one.
@@ -198,7 +197,7 @@ async function serve(channel: ChannelName, env: Env, ctx: ExecutionContext, bypa
 
   // Read even on the bypass path: bypass only skips serving it as fresh, so a bad origin
   // answer during a forced refresh still falls back to the last good copy.
-  let cached = await cache.match(key);
+  let cached = plan.ok ? await cache.match(key) : undefined;
 
   // An entry is only as good as the allowlist it is checked against now. One stored before
   // the list was set, or since dropped from it, is treated as absent. A broken allowlist

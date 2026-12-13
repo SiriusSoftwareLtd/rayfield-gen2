@@ -135,7 +135,10 @@ local function backupPathFor(fullPath: string): string
     local stem = path.stripExtension(fullPath, ".rfld")
     local candidate = stem .. " (Incorrect Format).rfld"
     local index = 2
-    while index <= 100 and filesystem.isfile(candidate) do
+    while filesystem.isfile(candidate) do
+        if index > 100 then
+            error("no free backup name")
+        end
         candidate = stem .. " (Incorrect Format " .. index .. ").rfld"
         index += 1
     end
@@ -158,22 +161,22 @@ function persistenceConfig.load(window: ConfigWindow, name: unknown?): boolean
 
     -- a save that died mid-overwrite leaves its whole copy parked beside the wreck, so take
     -- that instead. only when the real file is really there, or a deleted config could come back.
-    if not parsedFlags and filesystem.isfile(fullPath) then
+    if not parsedFlags and raw then
         local parked, parkedRaw = decodeFile(atomic.tempPathFor(fullPath))
         if parked and parkedRaw then
             parsedFlags = parked
             -- put it back where it belongs so the next load reads it straight
-            pcall(atomic.write, dir, fullPath, parkedRaw)
+            pcall(atomic.restore, fullPath, parkedRaw)
         end
     end
 
     if not parsedFlags then
         if raw then
             log.warn("Rayfield: Configuration file has an invalid format, backing up and resetting")
-            local backupPath = backupPathFor(fullPath)
             pcall(function()
+                local backupPath = backupPathFor(fullPath)
                 filesystem.ensureDir(dir)
-                filesystem.writefile(backupPath, raw)
+                atomic.writeVerified(backupPath, raw)
                 filesystem.delfile(fullPath)
             end)
         end

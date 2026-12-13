@@ -93,6 +93,10 @@ function Keybind.new(tab, properties)
 
     self.value = coerceKey(properties.value or properties.Value or properties.default or properties.Default)
 
+    if not self.isMenuToggle and self.value == self.window.settings.toggleKeybind then
+        self.value = Enum.KeyCode.Unknown
+    end
+
     self.flag = properties.flag
         or properties.Flag
         or (not self.forgetState and functions.deriveFlagFromName(self.name) or nil)
@@ -398,7 +402,7 @@ function Keybind:_beginHold(input)
     local heldInputType = input.UserInputType
 
     task.delay(self.holdThreshold, function()
-        if self._holdPress ~= press then
+        if self.window.unloaded or self._holdPress ~= press then
             return -- released (or rebound) before it armed
         end
         self._holding = true

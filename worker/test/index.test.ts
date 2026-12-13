@@ -107,6 +107,32 @@ describe("stable channel", () => {
     assert.equal(fetched.length, 0);
   });
 
+  it("rejects a pinned tag without a digest, including after a successful fetch", async () => {
+    upstream(() => new Response(GOOD));
+    await get("https://sirius.menu/gen2", PINNED);
+    upstream(() => new Response(OTHER));
+    for (const digest of [undefined, "", "  "]) {
+      const env = digest === undefined ? { GEN2_TAG: PINNED.GEN2_TAG } : { ...PINNED, GEN2_SHA256_ALLOWLIST: digest };
+      const res = await get("https://sirius.menu/gen2", env);
+      assert.equal(res.status, 502);
+    }
+    assert.equal(fetched.length, 0);
+  });
+
+  it("handles interrupted downloads with and without a verified cache entry", async () => {
+    const interrupted = () => new Response(new ReadableStream({
+      start(controller) { controller.error(new Error("connection dropped")); },
+    }));
+    upstream(interrupted);
+    assert.equal((await get("https://sirius.menu/gen2", PINNED)).status, 502);
+    upstream(() => new Response(GOOD));
+    await get("https://sirius.menu/gen2", PINNED);
+    upstream(interrupted);
+    const res = await get("https://sirius.menu/gen2?__fresh=1", { ...PINNED, CACHE_BYPASS_SECRET: "s" }, { "x-cache-bypass": "s" });
+    assert.equal(res.headers.get("x-rayfield-cache"), "stale");
+    assert.equal(await res.text(), GOOD);
+  });
+
   it("fails closed on a malformed tag", async () => {
     upstream(() => new Response(GOOD));
     const res = await get("https://sirius.menu/gen2", { GEN2_TAG: "../latest", GEN2_SHA256_ALLOWLIST: sha(GOOD) });
