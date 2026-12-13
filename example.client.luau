@@ -44,26 +44,6 @@ local window = Rayfield:CreateWindow({
 -- nothing. This one heads the list, so it carries no space above it.
 window:CreateSection({ name = "General" })
 
-local inventory = window:CreateTab({ name = "Inventory", icon = 125823673784681 })
-inventory:CreateSection({ name = "Loot" })
-inventory:CreatePriority({
-    name = "Loot priority",
-    flag = "PreviewLootOrder",
-    valueType = "dropdown",
-    valueOptions = { "Keep", "Sell", "Ignore" },
-    items = {
-        { Name = "Mythic Chest", Value = "Keep" },
-        { Name = "Gold Coin", Value = "Sell" },
-        { Name = "Crystal Shard", Value = "Keep" },
-        { Name = "Iron Ore", Value = "Ignore" },
-    },
-    callback = function(items)
-        if items[1] then
-            print(items[1].Name, items[1].Value)
-        end
-    end,
-})
-
 -- Home ----------------------------------------------------------------------
 local home = window:CreateTab({ name = "Home", icon = 93364949241311 })
 
@@ -522,4 +502,4 @@ whatsNew:CreateToggle({
     end,
 })
 
-window:Navigate(inventory)
+window:Navigate(home)

@@ -33,7 +33,7 @@ local assetResolver = variables.assetResolver
 local assetBase = "https://raw.githubusercontent.com/SiriusSoftwareLtd/rayfield-gen2/main/assets/"
 -- Pin the named pack so preview builds can load the same files as releases.
 local namedBase =
-    "https://raw.githubusercontent.com/SiriusSoftwareLtd/rayfield-gen2/cbb09f7d5c67e769fdee82ab5910e78f2642fadf/assets/"
+    "https://raw.githubusercontent.com/SiriusSoftwareLtd/rayfield-gen2/58eb42c957a34cdf9357f2a7a26fb5467762a531/assets/"
 local headshotPx = 48
 local thumbEndpoint =
     "https://thumbnails.roblox.com/v1/users/avatar-headshot?userIds=%d&size=%dx%d&format=Png&isCircular=false"

@@ -89,11 +89,13 @@ return function()
             getfenv().getcustomasset = function(file)
                 return "custom://" .. file
             end
-            local file = pathUtility.join(variables.fileSystemManager:getAssetsFolder(), "priority-grip.png")
-            expect(imageCache.named("priority-grip.png", true)).to.equal("custom://" .. file)
-            expect(files[file]:sub(-24)).to.equal("assets/priority-grip.png")
+            local name = tostring(constants.icons.search) .. ".png"
+            local file = pathUtility.join(variables.fileSystemManager:getAssetsFolder(), name)
+            expect(imageCache.named(name, true)).to.equal("custom://" .. file)
+            local suffix = "assets/" .. name
+            expect(files[file]:sub(-#suffix)).to.equal(suffix)
             getfenv().getcustomasset = nil
-            expect(imageCache.named("priority-grip.png", true)).to.equal(nil)
+            expect(imageCache.named(name, true)).to.equal(nil)
         end)
 
         it("returns all failures when custom assets are unavailable", function()
