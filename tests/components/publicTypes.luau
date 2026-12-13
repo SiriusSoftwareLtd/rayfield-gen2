@@ -44,6 +44,24 @@ return function(window: Rayfield.Window, tab: Rayfield.Tab)
     local input: Rayfield.Input = tab:CreateInput({ name = "Input" })
     local keybind: Rayfield.Keybind = tab:CreateKeybind({ name = "Keybind" })
     local colorPicker: Rayfield.ColorPicker = tab:CreateColorPicker({ name = "Colour" })
+    local _resetOk, _failure = window:ResetDefaults()
+    local dependent = tab:CreateInput({
+        aliases = { "Sound" },
+        visibleWhen = toggle,
+        enabledWhen = {
+            source = slider,
+            test = function(value)
+                return value > 0
+            end,
+        },
+        min = 0,
+        max = 100,
+    })
+    dependent:SetVisible(true)
+    dependent:SetEnabled(true)
+    dependent:OnChanged(function(_value: string) end):Disconnect()
+    dependent:Reset()
+    dependent:Destroy()
 
     button:Lock("needs a key")
     toggle:Lock()

@@ -11,9 +11,11 @@ Slider.__type = "Slider"
 
 -- Utility
 local utility = script.Parent.Parent.utility
+local valueEvents = require(utility.valueEvents)
 
 -- Variables
 local variables = require(utility.variables)
+local pointerDrag = require(utility.pointerDrag)
 local functions = require(utility.functions)
 local odometer = require(utility.odometer)
 local moveable = require(utility.moveable)
@@ -275,49 +277,18 @@ function Slider.new(tab, properties)
     end)
 
     self.window:ConnectFor(self, self.interact.InputBegan, function(input)
+        if self.dragging then
+            return
+        end
         if
             input.UserInputType == Enum.UserInputType.MouseButton1
             or input.UserInputType == Enum.UserInputType.Touch
         then
-            hapticEngine.click() -- one tick on grab, not per drag frame
+            hapticEngine.click()
             self.dragging = true
             self:_setHeld(true)
-            self:_updateFromMouse()
-
-            -- drop any stale follow first, in case InputBegan fires again before InputEnded
-            if self._dragConnection then
-                self._dragConnection:Disconnect()
-                self._dragConnection = nil
-            end
-
-            -- Only run the per-frame follow while actually dragging. Self-terminates if the
-            -- window unloads mid-drag, since InputEnded won't fire to clean us up then.
-            self._dragConnection = variables.runService.RenderStepped:Connect(function()
-                if self.window.unloaded or not self.dragging then
-                    if self._dragConnection then
-                        self._dragConnection:Disconnect()
-                        self._dragConnection = nil
-                    end
-                    return
-                end
-                self:_updateFromMouse()
-            end)
+            pointerDrag(self, input, Slider._updateFromPointer)
         end
-    end)
-
-    self.window:ConnectFor(self, variables.userInputService.InputEnded, function(input)
-        if
-            input.UserInputType == Enum.UserInputType.MouseButton1
-            or input.UserInputType == Enum.UserInputType.Touch
-        then
-            self:_endDrag()
-        end
-    end)
-
-    -- releasing the button outside the Roblox window never fires InputEnded, so treat
-    -- losing focus as letting go too - otherwise the slider sticks to the cursor forever
-    self.window:ConnectFor(self, variables.userInputService.WindowFocusReleased, function()
-        self:_endDrag()
     end)
 
     if self.description and not self.minimal then
@@ -532,7 +503,7 @@ end
 -- fill and the pointer, and the room its centre has left to travel. The fill, the pill and the
 -- pointer mapping all take these, so they can't come to different answers about the same two
 -- numbers. A track too narrow to hold the pill has no travel to give, and neither has one that
--- hasn't been laid out yet - _updateFromMouse turns both away below rather than map onto nothing,
+-- hasn't been laid out yet - _updateFromPointer turns both away below rather than map onto nothing,
 -- which is why neither the fill, the pill nor the pointer needs a guard of its own.
 --
 -- Travel is the whole track: the pill's centre reaches both ends and half of it hangs past.
@@ -552,14 +523,14 @@ function Slider:_renderProgress(info)
     end
 end
 
-function Slider:_updateFromMouse()
+function Slider:_updateFromPointer(touchPosition)
     local travel = self:_pillTravel()
     if travel <= 0 then
         return
     end
 
-    local ratio =
-        ratioFromPointer(variables.userInputService:GetMouseLocation().X, self.track.AbsolutePosition.X, travel)
+    local position = touchPosition or variables.userInputService:GetMouseLocation()
+    local ratio = ratioFromPointer(position.X, self.track.AbsolutePosition.X, travel)
     local value = snapTo(self.range, self.increment, self.range[1] + ratio * (self.range[2] - self.range[1]))
 
     if value ~= self.value then
@@ -569,6 +540,7 @@ function Slider:_updateFromMouse()
         end
         self._lastValue = value
         self:_renderProgress(followInfo)
+        valueEvents.changed(self)
         self:_fireCallback(value)
     end
 end
@@ -634,6 +606,7 @@ function Slider:Set(value, skipCallback)
     self._lastValue = value
     self:_renderProgress(tweenInfo)
 
+    valueEvents.changed(self, skipCallback)
     if not skipCallback then
         self:_fireCallback(value)
         self.window:_persist(self)

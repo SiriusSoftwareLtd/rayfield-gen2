@@ -16,11 +16,16 @@ local function lockable<T>(class: T): T
 
     -- Lock it. `reason` is an optional line shown in place of the description while locked.
     function target:Lock(reason: string?)
+        self._manualLock = true
+        self._lockReason = reason
         self.window:_setElementLocked(self, true, reason)
     end
 
     function target:Unlock()
-        self.window:_setElementLocked(self, false)
+        self._manualLock = false
+        self._lockReason = nil
+        local disabled = self._enabled == false or self._conditionEnabled == false
+        self.window:_setElementLocked(self, disabled, if disabled then "This element is locked." else nil)
     end
 
     function target:IsLocked(): boolean

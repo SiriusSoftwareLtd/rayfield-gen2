@@ -70,7 +70,7 @@ function Drag.new(window, properties)
         Parent = self.drag,
     })
 
-    local dragging = false
+    local dragging = nil
     local relative = nil
 
     -- main.Position offsets live in a space shifted from AbsolutePosition by the gui inset,
@@ -83,18 +83,17 @@ function Drag.new(window, properties)
         offset = variables.guiService:GetGuiInset()
     end
 
-    local function getPosition()
-        local mouseLocation = variables.userInputService and variables.userInputService:GetMouseLocation()
-            or Vector2.new(0, 0)
-        local validRelative = relative or Vector2.new(0, 0)
-        local validOffset = offset or Vector2.new(0, 0)
-
-        return mouseLocation + validRelative + validOffset
+    local function pointerPosition()
+        if dragging.UserInputType == Enum.UserInputType.Touch then
+            local position = dragging.Position
+            return Vector2.new(position.X, position.Y)
+        end
+        return variables.userInputService:GetMouseLocation()
     end
 
     -- main sits at the cursor target, the drag bar hangs under its bottom edge
     local function getTargets()
-        local position = getPosition()
+        local position = pointerPosition() + relative + offset
         local x, y = position.X, position.Y
 
         -- keepOnScreen: clamp the centre so it cant be pulled off screen
@@ -115,25 +114,21 @@ function Drag.new(window, properties)
 
     self.window:Connect(self.drag.MouseEnter, function()
         if not dragging and not self.window.hidden then
-            variables.tweenService
-                :Create(
-                    self.dragCosmetic,
-                    TweenInfo.new(0.25, Enum.EasingStyle.Back, Enum.EasingDirection.Out),
-                    { BackgroundTransparency = 0.5, Size = UDim2.new(0, 120, 0, 4) }
-                )
-                :Play()
+            self.window:_transition(
+                self.dragCosmetic,
+                TweenInfo.new(0.25, Enum.EasingStyle.Back, Enum.EasingDirection.Out),
+                { BackgroundTransparency = 0.5, Size = UDim2.new(0, 120, 0, 4) }
+            )
         end
     end)
 
     self.window:Connect(self.drag.MouseLeave, function()
         if not dragging and not self.window.hidden then
-            variables.tweenService
-                :Create(
-                    self.dragCosmetic,
-                    TweenInfo.new(0.25, Enum.EasingStyle.Back, Enum.EasingDirection.Out),
-                    { BackgroundTransparency = 0.7, Size = UDim2.new(0, 100, 0, 4) }
-                )
-                :Play()
+            self.window:_transition(
+                self.dragCosmetic,
+                TweenInfo.new(0.25, Enum.EasingStyle.Back, Enum.EasingDirection.Out),
+                { BackgroundTransparency = 0.7, Size = UDim2.new(0, 100, 0, 4) }
+            )
         end
     end)
 
@@ -144,29 +139,27 @@ function Drag.new(window, properties)
         if not dragging then
             return
         end
-        dragging = false
-
         if not self.window:_interactive() then
+            dragging = nil
             return
         end
 
-        variables.tweenService
-            :Create(
-                self.dragCosmetic,
-                TweenInfo.new(0.35, Enum.EasingStyle.Back, Enum.EasingDirection.Out),
-                { Size = UDim2.new(0, 100, 0, 4), BackgroundTransparency = 0.7 }
-            )
-            :Play()
+        self.window:_transition(
+            self.dragCosmetic,
+            TweenInfo.new(0.35, Enum.EasingStyle.Back, Enum.EasingDirection.Out),
+            { Size = UDim2.new(0, 100, 0, 4), BackgroundTransparency = 0.7 }
+        )
 
         -- main lags while dragging, so settle both into line on release
         local settle = TweenInfo.new(0.3, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
         local mainTarget, dragTarget = getTargets()
-        variables.tweenService:Create(self.window.main, settle, { Position = mainTarget }):Play()
-        variables.tweenService:Create(self.drag, settle, { Position = dragTarget }):Play()
+        dragging = nil
+        self.window:_transition(self.window.main, settle, { Position = mainTarget })
+        self.window:_transition(self.drag, settle, { Position = dragTarget })
     end
 
     self.window:Connect(self.dragInteract.InputBegan, function(input, processed)
-        if processed then
+        if processed or dragging then
             return
         end
 
@@ -177,7 +170,7 @@ function Drag.new(window, properties)
                 return
             end
 
-            dragging = true
+            dragging = input
 
             -- refetch in case the inset changed (e.g. topbar toggled) since construction
             if screenGui and screenGui.IgnoreGuiInset then
@@ -186,22 +179,28 @@ function Drag.new(window, properties)
 
             relative = self.window.main.AbsolutePosition
                 + self.window.main.AbsoluteSize * self.window.main.AnchorPoint
-                - variables.userInputService:GetMouseLocation()
+                - pointerPosition()
             if not self.window.hidden then
-                variables.tweenService
-                    :Create(
-                        self.dragCosmetic,
-                        TweenInfo.new(0.35, Enum.EasingStyle.Back, Enum.EasingDirection.Out),
-                        { Size = UDim2.new(0, 110, 0, 4), BackgroundTransparency = 0 }
-                    )
-                    :Play()
+                self.window:_transition(
+                    self.dragCosmetic,
+                    TweenInfo.new(0.35, Enum.EasingStyle.Back, Enum.EasingDirection.Out),
+                    { Size = UDim2.new(0, 110, 0, 4), BackgroundTransparency = 0 }
+                )
             end
         end
     end)
 
     self.window:Connect(variables.userInputService.InputEnded, function(input)
-        local inputType = input.UserInputType.Name
-        if inputType == "MouseButton1" or inputType == "Touch" then
+        if
+            dragging
+            and (
+                input == dragging
+                or (
+                    dragging.UserInputType == Enum.UserInputType.MouseButton1
+                    and input.UserInputType == Enum.UserInputType.MouseButton1
+                )
+            )
+        then
             releaseDrag()
         end
     end)
@@ -220,6 +219,14 @@ function Drag.new(window, properties)
             return
         end
 
+        if
+            dragging.UserInputState == Enum.UserInputState.Cancel
+            or dragging.UserInputState == Enum.UserInputState.End
+        then
+            releaseDrag()
+            return
+        end
+
         -- hidden or mid-animation means the grab went stale under us, so drop it here rather
         -- than let it wake up later and yank the window to wherever the cursor drifted
         if not self.window:_interactive() then
@@ -228,6 +235,12 @@ function Drag.new(window, properties)
         end
 
         local mainTarget, dragTarget = getTargets()
+
+        if self.window.settings.reducedMotion then
+            self.window.main.Position = mainTarget
+            self.drag.Position = dragTarget
+            return
+        end
 
         self.window.main.Position = self.window.main.Position:Lerp(mainTarget, 1 - mainRemaining ^ dt)
         self.drag.Position = self.drag.Position:Lerp(dragTarget, 1 - barRemaining ^ dt)

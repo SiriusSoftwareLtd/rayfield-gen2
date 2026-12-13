@@ -39,6 +39,25 @@ function persistenceConfig.getPath(window: ConfigWindow, name: unknown?): (strin
     return paths.getConfigPath(window, name)
 end
 
+-- Use the same resolved path as save, including names missing from listfiles.
+-- An inconclusive check must never silently overwrite a file.
+function persistenceConfig.exists(window: ConfigWindow, name: string): boolean?
+    local _, fullPath = persistenceConfig.getPath(window, name)
+    if not fullPath or typeof(filesystem.isfile) ~= "function" then
+        return nil
+    end
+    for _, candidate in { fullPath, atomic.tempPathFor(fullPath) } do
+        local ok, exists = pcall(filesystem.isfile, candidate)
+        if not ok or type(exists) ~= "boolean" then
+            return nil
+        end
+        if exists then
+            return true
+        end
+    end
+    return false
+end
+
 function persistenceConfig.save(window: ConfigWindow, name: unknown?): boolean
     local dir, fullPath = persistenceConfig.getPath(window, name)
     if not dir or not fullPath then

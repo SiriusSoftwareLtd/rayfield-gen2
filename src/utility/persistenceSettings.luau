@@ -20,6 +20,7 @@ type SettingsWindow = {
         keepOnScreen: boolean,
         welcomeToast: boolean,
         haptics: boolean,
+        reducedMotion: boolean,
         showProfile: boolean,
         usageAnalytics: boolean,
     },
@@ -31,6 +32,7 @@ type DecodedSettings = {
     keepOnScreen: unknown?,
     welcomeToast: unknown?,
     haptics: unknown?,
+    reducedMotion: unknown?,
     showProfile: unknown?,
     usageAnalytics: unknown?,
 }
@@ -51,6 +53,7 @@ function persistenceSettings.saveSettings(window: SettingsWindow): boolean
         keepOnScreen = window.settings.keepOnScreen,
         welcomeToast = window.settings.welcomeToast,
         haptics = window.settings.haptics,
+        reducedMotion = window.settings.reducedMotion,
         showProfile = window.settings.showProfile,
         usageAnalytics = window.settings.usageAnalytics,
     }
@@ -135,6 +138,10 @@ function persistenceSettings.loadSettings(window: SettingsWindow): boolean
 
     if type(settings.welcomeToast) == "boolean" then
         window.settings.welcomeToast = settings.welcomeToast
+    end
+
+    if type(settings.reducedMotion) == "boolean" then
+        window.settings.reducedMotion = settings.reducedMotion
     end
 
     if type(settings.haptics) == "boolean" then

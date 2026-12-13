@@ -11,6 +11,7 @@ Dropdown.__type = "Dropdown"
 
 -- Utility
 local utility = script.Parent.Parent.utility
+local valueEvents = require(utility.valueEvents)
 
 -- Variables
 local variables = require(utility.variables)
@@ -50,6 +51,10 @@ local cardPadding = cardPaddingTop + cardPaddingBottom
 
 -- Most rows we'll ever show at once. Past this the list scrolls rather than the card growing.
 local maxVisibleOptions = 4
+
+-- Keep short lists ready to open. Longer lists can cost hundreds of instances
+-- before the player has even visited their tab.
+local eagerOptionLimit = 32
 
 -- The row of bulk actions a multi-select card carries above its list.
 local actionsHeight = 22
@@ -636,6 +641,7 @@ function Dropdown.new(tab, properties)
                     if position and #self.options > 1 then (position - 1) / (#self.options - 1) else 0
                 )
 
+                valueEvents.changed(self)
                 self.window:_runGuarded(self, self.callback, self:_callbackValue())
                 self.window:_persist(self)
 
@@ -651,10 +657,7 @@ function Dropdown.new(tab, properties)
 
     self._buildOption = buildOption
 
-    for _, opt in self.options do
-        local data = buildOption(opt)
-        table.insert(self._optionFrames, data)
-    end
+    self:_ensureRows()
 
     updateSelectedLabel()
     self:_updateCorners()
@@ -860,11 +863,20 @@ function Dropdown:_collapseSearch()
     self:_resizeToOptions()
 end
 
+local function matches(name, query)
+    return query == "" or string.find(string.lower(name), query, 1, true) ~= nil
+end
+
 function Dropdown:_applyFilter(query)
     query = string.lower(query or "")
+    self._filter = query
+    if #self._optionFrames == 0 and not self._isOpen then
+        self.emptyLabel.Visible = query ~= "" and #self:_visibleOptions() == 0
+        return
+    end
     local shown = 0
     for _, data in self._optionFrames do
-        local visible = query == "" or string.find(string.lower(data.name), query, 1, true) ~= nil
+        local visible = matches(data.name, query)
         data.frame.Visible = visible
         if visible then
             shown += 1
@@ -900,9 +912,9 @@ end
 -- selecting all of a filtered list should not quietly take the ones it is hiding as well.
 function Dropdown:_visibleOptions(): { string }
     local names = {}
-    for _, data in self._optionFrames do
-        if data.frame.Visible then
-            table.insert(names, data.name)
+    for _, name in self.options do
+        if matches(name, self._filter or "") then
+            table.insert(names, name)
         end
     end
     return names
@@ -990,6 +1002,7 @@ function Dropdown:_afterBulkChange()
     end
     self:_updateSelectedLabel()
     self:_updateCorners()
+    valueEvents.changed(self)
     self.window:_runGuarded(self, self.callback, self:_callbackValue())
     self.window:_persist(self)
     hapticEngine.click()
@@ -1072,9 +1085,28 @@ function Dropdown:_openHeight()
     return math.min(overhead + listHeight(rows), available)
 end
 
+-- Once opened, keep the rows for subsequent opens and Refresh. Before that,
+-- a list populated by Add or Refresh gets the same limit as an initial list.
+function Dropdown:_ensureRows()
+    if not self._hasOpened and #self.options > eagerOptionLimit then
+        if #self._optionFrames > 0 then
+            self:_destroyOptionsFrom(1)
+        end
+        return
+    end
+    for index = #self._optionFrames + 1, #self.options do
+        table.insert(self._optionFrames, self._buildOption(self.options[index]))
+    end
+end
+
 function Dropdown:_open()
     if self._isOpen then
         return
+    end
+    self._hasOpened = true
+    if #self._optionFrames < #self.options then
+        self:_ensureRows()
+        self:_applyFilter(self._filter)
     end
     self._isOpen = true
 
@@ -1312,14 +1344,10 @@ function Dropdown:Refresh(newOptions)
         self:_rebindOption(self._optionFrames[index], self.options[index], index)
     end
 
-    for index = existing + 1, wanted do
-        local data = self._buildOption(self.options[index])
-        data.frame.LayoutOrder = index
-        table.insert(self._optionFrames, data)
-    end
-
     if wanted < existing then
         self:_destroyOptionsFrom(wanted + 1)
+    else
+        self:_ensureRows()
     end
 
     -- every row, reused or new: its selection may have moved, and a reused one may have been
@@ -1331,10 +1359,11 @@ function Dropdown:Refresh(newOptions)
 
     self._updateSelectedLabel()
     -- reconcile with any active search (also refreshes corners); empty query shows all
-    self:_applyFilter(if self._searchOpen then self.searchInput.Text else "")
+    self:_applyFilter(if self._searchOpen then self.searchInput.Text else self._filter)
 
     -- the visible selection changed (options arrived or dropped): tell the dev and save it
     if selectionChanged then
+        valueEvents.changed(self)
         self.window:_runGuarded(self, self.callback, self:_callbackValue())
         self.window:_persist(self)
     end
@@ -1349,23 +1378,23 @@ function Dropdown:Add(option)
     end
 
     table.insert(self.options, option)
-    local data = self._buildOption(option)
-    table.insert(self._optionFrames, data)
+    self:_ensureRows()
 
     -- the new option may satisfy pending intent from an earlier Set or config load
     local selectionChanged = self:_deriveSelection()
 
     if self._isOpen then
-        self._renderOptionState(data, true)
+        self._renderOptionState(self._optionFrames[#self.options], true)
     end
 
     -- reconcile with any active search rather than showing an option the query excludes,
     -- and resize for the new row (also refreshes corners)
-    self:_applyFilter(if self._searchOpen then self.searchInput.Text else "")
+    self:_applyFilter(if self._searchOpen then self.searchInput.Text else self._filter)
 
     -- the visible selection changed (the pending option arrived): tell the dev and save it
     if selectionChanged then
         self._updateSelectedLabel()
+        valueEvents.changed(self)
         self.window:_runGuarded(self, self.callback, self:_callbackValue())
         self.window:_persist(self)
     end
@@ -1402,12 +1431,13 @@ function Dropdown:Remove(option)
         table.remove(self.value, valueIdx)
         self._updateSelectedLabel()
         -- removing a selected option changes the selection; surface and save that
+        valueEvents.changed(self)
         self.window:_runGuarded(self, self.callback, self:_callbackValue())
         self.window:_persist(self)
     end
 
     -- one row shorter; resize and re-corner around whats left
-    self:_applyFilter(if self._searchOpen then self.searchInput.Text else "")
+    self:_applyFilter(if self._searchOpen then self.searchInput.Text else self._filter)
 end
 
 function Dropdown:Set(value, skipCallback)
@@ -1421,6 +1451,7 @@ function Dropdown:Set(value, skipCallback)
     end
     self._updateSelectedLabel()
 
+    valueEvents.changed(self, skipCallback)
     if not skipCallback then
         self.window:_runGuarded(self, self.callback, self:_callbackValue())
         self.window:_persist(self) -- skipCallback means apply quietly, so dont autosave either

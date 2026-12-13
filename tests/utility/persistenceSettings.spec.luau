@@ -22,6 +22,7 @@ return function()
                     keepOnScreen = true,
                     welcomeToast = false,
                     haptics = true,
+                    reducedMotion = false,
                 },
             }
         end
@@ -98,6 +99,7 @@ return function()
             expect(encodedData.toggleKeybind[1]).to.equal(tostring(Enum.KeyCode))
             expect(encodedData.toggleKeybind[2]).to.equal(Enum.KeyCode.RightShift.Value)
             expect(encodedData.keepOnScreen).to.equal(true)
+            expect(encodedData.reducedMotion).to.equal(false)
             expect(encodedData.haptics).to.equal(true)
         end)
 
@@ -191,9 +193,11 @@ return function()
                 keepOnScreen = false,
                 welcomeToast = true,
                 haptics = false,
+                reducedMotion = true,
             }
 
             expect(persistenceSettings.loadSettings(window)).to.equal(true)
+            expect(window.settings.reducedMotion).to.equal(true)
             expect(window.settings.toggleKeybind).to.equal(Enum.KeyCode.RightControl)
             expect(window.settings.mouseOverride).to.equal(true)
             expect(window.settings.keepOnScreen).to.equal(false)
@@ -235,9 +239,11 @@ return function()
                 keepOnScreen = "no",
                 welcomeToast = 1,
                 haptics = 0,
+                reducedMotion = 1,
             }
 
             expect(persistenceSettings.loadSettings(window)).to.equal(true)
+            expect(window.settings.reducedMotion).to.equal(false)
             expect(window.settings.mouseOverride).to.equal(false)
             expect(window.settings.keepOnScreen).to.equal(true)
             expect(window.settings.welcomeToast).to.equal(false)

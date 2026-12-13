@@ -498,6 +498,10 @@ function Progress:_setShown(shown, animate)
 end
 
 function Progress:Remove()
+    if self.Destroy then
+        self:Destroy()
+        return
+    end
     self:_stopSweep()
     if self.descriptor then
         self.descriptor:Remove()
