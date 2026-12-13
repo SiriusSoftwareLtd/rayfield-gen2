@@ -10,6 +10,8 @@ local utility = script.Parent.Parent.utility
 local image = require(utility.image)
 local functions = require(utility.functions)
 local persistence = require(utility.persistence)
+local path = require(utility.path)
+local valueEvents = require(utility.valueEvents)
 local constants = require(utility.constants)
 local locale = require(utility.locale)
 local log = require(utility.log)
@@ -120,7 +122,7 @@ local function setTopToastPosition(window, animate)
     end
 
     local target = if window._collapsedShown then topToastClosedPosition else topToastOpenPosition
-    if not animate or container.Position == target then
+    if not animate or window.settings.reducedMotion or container.Position == target then
         container.Position = target
         return
     end
@@ -298,6 +300,7 @@ function Window.new(properties)
     self.settings = {
         toggleKeybind = Enum.KeyCode.K,
         mouseOverride = true, -- free the cursor while the menu is open (for FPS games that lock it)
+        reducedMotion = false,
         keepOnScreen = true, -- clamp the drag so the window cant be pulled off screen
         welcomeToast = true, -- the "signed in as" toast on first open for a new/changed account
         haptics = true, -- buzzes on presses and notifications; silent where the device has none
@@ -496,16 +499,17 @@ function Window.new(properties)
         }, { TextColor3 = "TitlingColor", FontFace = "Font" })
     end
 
+    local tagsLeft = string.lower(properties.tagAlignment or properties.TagAlignment or "right") == "left"
     self.tagContainer = self:Create("Frame", {
-        AnchorPoint = Vector2.new(0, 0.5),
+        AnchorPoint = Vector2.new(if tagsLeft then 0 else 1, 0.5),
         Position = UDim2.new(0, 25, 0.5, 0),
-        Size = UDim2.fromOffset(50, 24),
+        Size = UDim2.fromOffset(0, 24),
         AutomaticSize = Enum.AutomaticSize.XY,
         BackgroundTransparency = 1,
         LayoutOrder = 2,
         Visible = false,
 
-        Parent = self.topContainer,
+        Parent = if tagsLeft then self.topContainer else self.topbar,
     })
 
     self.tagContainerLayout = self:Create("UIListLayout", {
@@ -559,6 +563,7 @@ function Window.new(properties)
     end
 
     self.elementsLayout = self:Create("UIPageLayout", {
+        Animated = true,
         Padding = UDim.new(0, 0),
         FillDirection = self.layout.pageDirection,
         VerticalAlignment = Enum.VerticalAlignment.Center,
@@ -640,6 +645,15 @@ function Window.new(properties)
         Parent = self.actionContainer,
     })
 
+    if not tagsLeft then
+        -- Follow the actual action strip, including custom actions and changes of layout.
+        local function placeTags()
+            self.tagContainer.Position = UDim2.new(1, -32 - self.actionContainer.AbsoluteSize.X, 0.5, 0)
+        end
+        self:Connect(self.actionContainer:GetPropertyChangedSignal("AbsoluteSize"), placeTags)
+        placeTags()
+    end
+
     self.rfSettings = self:CreateTab({
         name = "Rayfield Settings",
         customOrder = 1000,
@@ -709,16 +723,17 @@ function Window.new(properties)
     self:_watchViewport()
     self:_buildSettingsUI()
 
-    self:_syncLiveAnimation()
-
     return self
 end
 
 -- start or stop the gradient drift to match the current theme. called on build and on every
 -- ChangeTheme, so switching into or out of an animated theme takes effect either way.
 function Window:_syncLiveAnimation()
-    if not self.theme.LiveAnimation then
-        self._liveAnimating = false -- the running loop sees this and stops after its current leg
+    if self.settings.reducedMotion or not self.theme.LiveAnimation then
+        self._liveAnimating = false
+        if self._liveTween then
+            self._liveTween:Cancel()
+        end
         return
     end
     if self._liveAnimating then
@@ -819,12 +834,12 @@ function Window:CreateTab(properties)
     if not newTab.neglectSelector then
         local isFirstVisible = true
         for _, tab in self.tabs do
-            if tab ~= newTab and not tab.neglectSelector then
+            if tab ~= newTab and not tab.neglectSelector and not tab.locked then
                 isFirstVisible = false
                 break
             end
         end
-        if isFirstVisible then
+        if isFirstVisible and not newTab.locked then
             newTab:Select(true)
         end
 
@@ -1143,6 +1158,32 @@ function Window:Popup(properties)
     return require(script.Parent.popup).new(self, properties)
 end
 
+-- Keep the same completion handlers for instant and animated transitions.
+function Window:_transition(instance, info, props, done)
+    if self.settings.reducedMotion then
+        for key, value in props do
+            instance[key] = value
+        end
+        if done then
+            done()
+        end
+        return
+    end
+    local tween = variables.tweenService:Create(instance, info, props)
+    if done then
+        tween.Completed:Connect(done)
+    end
+    tween:Play()
+end
+
+function Window:_afterMotion(seconds, callback)
+    if self.settings.reducedMotion then
+        callback()
+    else
+        task.delay(seconds, callback)
+    end
+end
+
 function Window:Hide()
     -- idempotent: a second Hide while collapsed would capture the pill spot as the
     -- restore position and teleport the window there on the next Show
@@ -1183,7 +1224,9 @@ function Window:Hide()
 
     local home, size = self:_collapsedRect()
 
-    local fadeInfo = TweenInfo.new(0.18, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+    local fadeInfo = if self.settings.reducedMotion
+        then nil
+        else TweenInfo.new(0.18, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
     -- one continuous move for the whole collapse: size and position tween together on the
     -- same curve so they stay perfectly in sync, no seam between separate legs
     local moveInfo = TweenInfo.new(0.35, Enum.EasingStyle.Exponential, Enum.EasingDirection.InOut)
@@ -1192,10 +1235,8 @@ function Window:Hide()
 
     -- shrink the drag bar back down the same way it grows in on first reveal, instead of
     -- just cutting it
-    variables.tweenService
-        :Create(self.drag.dragCosmetic, fadeInfo, { Size = UDim2.fromOffset(0, 4), BackgroundTransparency = 1 })
-        :Play()
-    task.delay(0.18, function()
+    self:_transition(self.drag.dragCosmetic, fadeInfo, { Size = UDim2.fromOffset(0, 4), BackgroundTransparency = 1 })
+    self:_afterMotion(0.18, function()
         if not self.hidden then
             return
         end
@@ -1207,18 +1248,18 @@ function Window:Hide()
     self:_fadeSurfaces(false, fadeInfo)
 
     if self.title then
-        variables.tweenService:Create(self.title, fadeInfo, { TextTransparency = 1 }):Play()
+        self:_transition(self.title, fadeInfo, { TextTransparency = 1 })
     end
     if self.subtitle then
-        variables.tweenService:Create(self.subtitle, fadeInfo, { TextTransparency = 1 }):Play()
+        self:_transition(self.subtitle, fadeInfo, { TextTransparency = 1 })
     end
     if self.topbarIcon then
-        variables.tweenService:Create(self.topbarIcon, fadeInfo, { ImageTransparency = 1 }):Play()
+        self:_transition(self.topbarIcon, fadeInfo, { ImageTransparency = 1 })
     end
 
     for _, action in ipairs(self.actionContainer:GetChildren()) do
         if action:IsA("Frame") then
-            variables.tweenService:Create(action.ImageLabel, fadeInfo, { ImageTransparency = 1 }):Play()
+            self:_transition(action.ImageLabel, fadeInfo, { ImageTransparency = 1 })
         end
     end
 
@@ -1237,8 +1278,7 @@ function Window:Hide()
 
     -- collapse into the pill in one continuous move - size and position tweened together
     -- so they stay perfectly in sync throughout
-    local collapse = variables.tweenService:Create(self.main, moveInfo, { Size = size, Position = home })
-    collapse.Completed:Connect(function()
+    self:_transition(self.main, moveInfo, { Size = size, Position = home }, function()
         -- any end to the collapse settles it, cancelled included. a tween that stops early
         -- still has to hand input back, or the pill sits dead and Show can never run again
         if self.unloaded or not self.hidden then
@@ -1253,19 +1293,18 @@ function Window:Hide()
         self.animating = false
         self._revealing = false
     end)
-    collapse:Play()
-    variables.tweenService:Create(self.windowCorner, cornerInfo, { CornerRadius = UDim.new(1, 0) }):Play()
+    self:_transition(self.windowCorner, cornerInfo, { CornerRadius = UDim.new(1, 0) })
 
     -- once the chrome's faded, drop it and the scrolling content so nothing squashes/pokes
     -- out as the frame shrinks around it, then bring the collapsed face up over the top
-    task.delay(0.18, function()
+    self:_afterMotion(0.18, function()
         if not self.hidden then
             return
         end
         self.topbar.Visible = false
         self:_setContentVisible(false)
 
-        chrome.setCollapsedShown(self, true, faceInfo)
+        chrome.setCollapsedShown(self, true, if self.settings.reducedMotion then nil else faceInfo)
     end)
 end
 
@@ -1296,29 +1335,29 @@ function Window:ToggleMinimise()
     self.animating = true
 
     local sizeInfo = TweenInfo.new(0.5, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out)
-    local fadeInfo = TweenInfo.new(0.4, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out)
+    local fadeInfo = if self.settings.reducedMotion
+        then nil
+        else TweenInfo.new(0.4, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out)
 
     if self.minimised then
         self.minimised = false
         image.assign(self.minimiseAction.iconLabel, "Image", constants.icons.minimise) -- back to the minimise icon
 
-        variables.tweenService:Create(self.main, sizeInfo, { Size = self.size }):Play()
+        self:_transition(self.main, sizeInfo, { Size = self.size })
         self:_fadeSurfaces(true, fadeInfo)
 
-        variables.tweenService
-            :Create(self.drag.drag, sizeInfo, {
-                Position = UDim2.new(
-                    self.main.Position.X.Scale,
-                    self.main.Position.X.Offset,
-                    self.main.Position.Y.Scale,
-                    self.main.Position.Y.Offset + self.size.Y.Offset / 2 + 15
-                ),
-            })
-            :Play()
+        self:_transition(self.drag.drag, sizeInfo, {
+            Position = UDim2.new(
+                self.main.Position.X.Scale,
+                self.main.Position.X.Offset,
+                self.main.Position.Y.Scale,
+                self.main.Position.Y.Offset + self.size.Y.Offset / 2 + 15
+            ),
+        })
 
         -- once the window's grown back, fade the content and tab pills in rather than
         -- snapping them visible
-        task.delay(0.2, function()
+        self:_afterMotion(0.2, function()
             if self.minimised or self.hidden then
                 return -- re-minimised or hidden mid animation
             end
@@ -1336,7 +1375,7 @@ function Window:ToggleMinimise()
             self:_revealElements(0.035, 0.4)
         end)
 
-        task.delay(0.5, function()
+        self:_afterMotion(0.5, function()
             self.animating = false
         end)
     else
@@ -1353,7 +1392,7 @@ function Window:ToggleMinimise()
         end
         self:_setTabSectionsShown(false, fadeInfo)
 
-        task.delay(0.3, function()
+        self:_afterMotion(0.3, function()
             if not self.minimised then
                 return -- restored mid animation
             end
@@ -1367,22 +1406,18 @@ function Window:ToggleMinimise()
         end)
 
         self:_fadeSurfaces(false, fadeInfo)
-        variables.tweenService
-            :Create(self.main, sizeInfo, { Size = UDim2.fromOffset(self.size.X.Offset, self.layout.topbarHeight) })
-            :Play()
+        self:_transition(self.main, sizeInfo, { Size = UDim2.fromOffset(self.size.X.Offset, self.layout.topbarHeight) })
 
-        variables.tweenService
-            :Create(self.drag.drag, sizeInfo, {
-                Position = UDim2.new(
-                    self.main.Position.X.Scale,
-                    self.main.Position.X.Offset,
-                    self.main.Position.Y.Scale,
-                    self.main.Position.Y.Offset + self.layout.topbarHeight / 2 + 15
-                ),
-            })
-            :Play()
+        self:_transition(self.drag.drag, sizeInfo, {
+            Position = UDim2.new(
+                self.main.Position.X.Scale,
+                self.main.Position.X.Offset,
+                self.main.Position.Y.Scale,
+                self.main.Position.Y.Offset + self.layout.topbarHeight / 2 + 15
+            ),
+        })
 
-        task.delay(0.5, function()
+        self:_afterMotion(0.5, function()
             self.animating = false
         end)
     end
@@ -1524,7 +1559,8 @@ function Window:_bindKeybind()
         if processed or self._recordingKeybind then
             return -- a keybind element is mid-rebind, dont eat its capture
         end
-        if input.KeyCode == self.settings.toggleKeybind or input.UserInputType == self.settings.toggleKeybind then
+        local toggle = self.settings.toggleKeybind
+        if toggle ~= Enum.KeyCode.Unknown and (input.KeyCode == toggle or input.UserInputType == toggle) then
             self:ToggleHide()
         end
     end)
@@ -1751,6 +1787,17 @@ function Window:_buildSettingsUI()
 
     self.rfSettings:CreateSection({ name = "Window" })
 
+    self.rfSettings:CreateToggle({
+        name = "Reduced motion",
+        description = "Skips window, tab and section animations.",
+        value = self.settings.reducedMotion,
+        callback = function(state)
+            self.settings.reducedMotion = state
+            self:_applyMotion()
+            self:SaveSettings()
+        end,
+    })
+
     -- only the sidebar layout has somewhere to put a profile, so only it offers the switch
     if self.layout.mode == "sidebar" and self.profile then
         self.rfSettings:CreateToggle({
@@ -1778,16 +1825,16 @@ function Window:_buildSettingsUI()
     self.rfSettings:CreateButton({
         name = "Reset Window Position",
         callback = function()
-            variables.tweenService
-                :Create(self.main, TweenInfo.new(0.5, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out), {
-                    Position = UDim2.new(0.5, 0, 0.5, 0),
-                })
-                :Play()
-            variables.tweenService
-                :Create(self.drag.drag, TweenInfo.new(0.5, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out), {
+            self:_transition(self.main, TweenInfo.new(0.5, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out), {
+                Position = UDim2.new(0.5, 0, 0.5, 0),
+            })
+            self:_transition(
+                self.drag.drag,
+                TweenInfo.new(0.5, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out),
+                {
                     Position = UDim2.new(0.5, 0, 0.5, self.size.Y.Offset / 2 + 15),
-                })
-                :Play()
+                }
+            )
         end,
     })
 
@@ -1842,18 +1889,41 @@ function Window:_buildSettingsUI()
                     self:Toast({ title = locale.resolve("Name your configuration first") })
                     return
                 end
-                if self:Save(name) then
-                    nameInput:Set("")
-                    selected = name
-                    refreshConfigs()
-                    self:Toast({
-                        title = locale.resolve("Saved configuration"),
-                        subtitle = name,
-                        icon = constants.icons.config,
-                    })
-                else
-                    self:Toast({ title = locale.resolve("Couldn't save configuration"), subtitle = name })
+                name = path.sanitizeFile(name)
+                if name == "" then
+                    self:Toast({ title = locale.resolve("Invalid configuration name") })
+                    return
                 end
+                local function save()
+                    if self.unloaded then
+                        return
+                    end
+                    if self:Save(name) then
+                        nameInput:Set("")
+                        selected = name
+                        refreshConfigs()
+                        self:Toast({
+                            title = locale.resolve("Saved configuration"),
+                            subtitle = name,
+                            icon = constants.icons.config,
+                        })
+                    else
+                        self:Toast({ title = locale.resolve("Couldn't save configuration"), subtitle = name })
+                    end
+                end
+                if persistence.exists(self, name) == false then
+                    save()
+                    return
+                end
+                self:Popup({
+                    title = "Overwrite configuration",
+                    subtitle = name,
+                    content = "Saving replaces the values in this configuration.",
+                    options = {
+                        { text = "Cancel" },
+                        { text = "Overwrite", style = "danger", callback = save },
+                    },
+                })
             end,
         })
 
@@ -1864,8 +1934,14 @@ function Window:_buildSettingsUI()
                     self:Toast({ title = locale.resolve("Pick a configuration to load") })
                     return
                 end
-                if self:_applyNamedConfig(selected) then
+                local loaded, failure = self:_applyNamedConfig(selected)
+                if loaded then
                     self:Toast({ title = locale.resolve("Loaded configuration"), subtitle = selected })
+                elseif failure == "save" then
+                    self:Toast({
+                        title = locale.resolve("Couldn't save the default configuration"),
+                        subtitle = selected,
+                    })
                 else
                     self:Toast({ title = locale.resolve("Couldn't load configuration"), subtitle = selected })
                 end
@@ -1889,6 +1965,37 @@ function Window:_buildSettingsUI()
             end,
         })
     end
+
+    self.rfSettings:CreateButton({
+        name = "Reset to defaults",
+        callback = function()
+            self:Popup({
+                title = "Reset to defaults",
+                content = if self.configuration.autoSave
+                    then "This resets the script’s controls and saves the new values in your default configuration."
+                    else "This resets the script’s controls to their original values.",
+                options = {
+                    { text = "Cancel" },
+                    {
+                        text = "Reset controls",
+                        style = "danger",
+                        callback = function()
+                            local ok, failure = self:ResetDefaults()
+                            if not ok and not self.unloaded then
+                                self:Toast({
+                                    title = locale.resolve(
+                                        if failure == "save"
+                                            then "Couldn't save the default configuration"
+                                            else "Some controls couldn't be reset"
+                                    ),
+                                })
+                            end
+                        end,
+                    },
+                },
+            })
+        end,
+    })
 end
 
 -- The line under the player's name in the sidebar's profile block ("Premium", a rank, a tier).
@@ -1903,8 +2010,17 @@ function Window:SaveSettings()
     return persistence.saveSettings(self)
 end
 
+function Window:_applyMotion()
+    if self.elementsLayout then
+        self.elementsLayout.Animated = not self.settings.reducedMotion
+    end
+    self:_syncLiveAnimation()
+end
+
 function Window:LoadSettings()
-    return persistence.loadSettings(self)
+    local loaded = persistence.loadSettings(self)
+    self:_applyMotion()
+    return loaded
 end
 
 -- Round a shape's corners to the theme's radius. `corners` names the ones that take it and
@@ -1943,6 +2059,9 @@ function Window:_setElementLocked(element, locked, reason)
         return
     end
     element.locked = locked
+    if locked and element.recording then
+        element:_stopRecording()
+    end
 
     if not element.lockScrim then
         self:_buildLockScrim(element)
@@ -1972,15 +2091,8 @@ function Window:_setElementLocked(element, locked, reason)
         return
     end
 
-    if locked then
-        -- `or`, not plain assignment: re-locking with a new reason must not remember the old
-        -- reason as though it were the element's own description
-        element._descriptionBefore = element._descriptionBefore or descriptor.titleLabel.Text
-        descriptor.titleLabel.Text = locale.resolve(reason or "This element is locked.")
-    elseif element._descriptionBefore then
-        descriptor.titleLabel.Text = element._descriptionBefore
-        element._descriptionBefore = nil
-    end
+    local source = if locked then reason or "This element is locked." else descriptor.description
+    self:_bindLocale(descriptor.titleLabel, "Text", source)
 
     variables.tweenService
         :Create(descriptor.titleLabel, info, {
@@ -2022,6 +2134,9 @@ end
 function Window:_setContentVisible(visible)
     self.elements.Visible = visible
     self.tabList.Visible = visible
+    if visible then
+        self:_jumpTo(if self.selectedTab then self.selectedTab.tabPage else self.searchPage)
+    end
     if self.sidebar then
         self.sidebar.Visible = visible
     end
@@ -2060,8 +2175,16 @@ end
 -- navigation keeps the other tabs' elements invisible. Shared by Hide and minimise.
 function Window:_fadeSelectedElementsOut()
     if self.selectedTab then
+        local page = self.selectedTab.tabPage
+        local top = page.AbsolutePosition.Y
+        local bottom = top + page.AbsoluteWindowSize.Y
         for _, element in ipairs(self.selectedTab.elements) do
-            element:_setShown(false, true)
+            local row = element.main
+            local animate = not self.settings.reducedMotion
+                and row.Visible
+                and row.AbsolutePosition.Y < bottom
+                and row.AbsolutePosition.Y + row.AbsoluteSize.Y > top
+            element:_setShown(false, animate)
         end
     end
 end
@@ -2086,6 +2209,12 @@ function Window:_revealElements(perElementDelay, budget)
     if not tab then
         return
     end
+    if self.settings.reducedMotion then
+        for _, element in ipairs(tab.elements) do
+            element:_setShown(true, false)
+        end
+        return
+    end
 
     local page = tab.tabPage
     local viewTop = page.AbsolutePosition.Y
@@ -2095,7 +2224,7 @@ function Window:_revealElements(perElementDelay, budget)
     local staggered = 0
     for _, element in ipairs(tab.elements) do
         local top = element.main.AbsolutePosition.Y
-        local onScreen = (top + element.main.AbsoluteSize.Y) > viewTop and top < viewBottom
+        local onScreen = element.main.Visible and (top + element.main.AbsoluteSize.Y) > viewTop and top < viewBottom
         if onScreen then
             element:_setShown(true, true)
             staggered += 1
@@ -2161,14 +2290,21 @@ function Window:_quickRestore()
 
     local growInfo = TweenInfo.new(0.35, Enum.EasingStyle.Exponential, Enum.EasingDirection.InOut)
     local cornerInfo = TweenInfo.new(0.35, Enum.EasingStyle.Exponential, Enum.EasingDirection.InOut)
-    local fadeInfo = TweenInfo.new(0.28, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out)
+    local fadeInfo = if self.settings.reducedMotion
+        then nil
+        else TweenInfo.new(0.28, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out)
 
     -- Phase 1: nothing but the pill morphing back into the window frame. The collapsed face
     -- fades off, main grows + un-rounds. No chrome, no content - so you never see the topbar,
     -- tabs or bottom fade floating over a frame that isn't a window yet.
-    chrome.setCollapsedShown(self, false, TweenInfo.new(0.15, Enum.EasingStyle.Quint, Enum.EasingDirection.Out))
-    local restore = variables.tweenService:Create(self.main, growInfo, { Size = self.size, Position = target })
-    restore.Completed:Connect(function()
+    chrome.setCollapsedShown(
+        self,
+        false,
+        if self.settings.reducedMotion
+            then nil
+            else TweenInfo.new(0.15, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+    )
+    self:_transition(self.main, growInfo, { Size = self.size, Position = target }, function()
         if self.hidden or self.unloaded then
             return
         end
@@ -2178,37 +2314,36 @@ function Window:_quickRestore()
         self._collapsedShown = false
         setTopToastPosition(self, true)
     end)
-    restore:Play()
-    variables.tweenService:Create(self.windowCorner, cornerInfo, { CornerRadius = self.theme.CornerRoundness }):Play()
+    self:_transition(self.windowCorner, cornerInfo, { CornerRadius = self.theme.CornerRoundness })
 
     -- Phase 2: once the frame actually reads as a window, fade its chrome in and stagger the
     -- open tab's elements. Other tabs snap ready off-screen - nobody's looking, so no animation.
-    task.delay(0.22, function()
+    self:_afterMotion(0.22, function()
         self.topbar.Visible = true
         self:_setContentVisible(true)
 
         self:_fadeSurfaces(true, fadeInfo)
 
         if self.topbarIcon then
-            variables.tweenService:Create(self.topbarIcon, fadeInfo, { ImageTransparency = 0 }):Play()
+            self:_transition(self.topbarIcon, fadeInfo, { ImageTransparency = 0 })
         end
         if self.title then
-            variables.tweenService:Create(self.title, fadeInfo, { TextTransparency = 0 }):Play()
+            self:_transition(self.title, fadeInfo, { TextTransparency = 0 })
         end
         if self.subtitle then
-            variables.tweenService:Create(self.subtitle, fadeInfo, { TextTransparency = 0.7 }):Play()
+            self:_transition(self.subtitle, fadeInfo, { TextTransparency = 0.7 })
         end
 
         for _, action in ipairs(self.actionContainer:GetChildren()) do
             if action:IsA("Frame") then
-                variables.tweenService:Create(action.ImageLabel, fadeInfo, { ImageTransparency = 0.6 }):Play()
+                self:_transition(action.ImageLabel, fadeInfo, { ImageTransparency = 0.6 })
             end
         end
 
         -- if we were hidden with the settings page open, bring its cog back lit (its open
         -- state) rather than the default resting brightness the loop above just set
         if self.settingsAction and self.selectedTab == self.rfSettings then
-            variables.tweenService:Create(self.settingsAction.iconLabel, fadeInfo, { ImageTransparency = 0.2 }):Play()
+            self:_transition(self.settingsAction.iconLabel, fadeInfo, { ImageTransparency = 0.2 })
         end
 
         for _, tag in self.tags do
@@ -2230,24 +2365,49 @@ function Window:_quickRestore()
     -- Drag handle grows in with the chrome, same width sweep it uses on first reveal. Position
     -- is recalculated against the full restored size - if the window was minimised (a shorter
     -- bar-hang offset) before hiding, it would otherwise reappear at the old, wrong height.
-    task.delay(0.22, function()
+    self:_afterMotion(0.22, function()
         self.drag.drag.Position =
             UDim2.new(target.X.Scale, target.X.Offset, target.Y.Scale, target.Y.Offset + self.size.Y.Offset / 2 + 15)
         self.drag.dragCosmetic.Size = UDim2.fromOffset(0, 4)
         self.drag.dragCosmetic.BackgroundTransparency = 1
         self.drag.drag.Visible = true
-        variables.tweenService
-            :Create(self.drag.dragCosmetic, growInfo, { Size = UDim2.fromOffset(100, 4), BackgroundTransparency = 0.7 })
-            :Play()
+        self:_transition(
+            self.drag.dragCosmetic,
+            growInfo,
+            { Size = UDim2.fromOffset(100, 4), BackgroundTransparency = 0.7 }
+        )
     end)
 
-    task.delay(0.6, function()
+    self:_afterMotion(0.6, function()
         self.animating = false
         self._revealing = false
     end)
 end
 
 function Window:_firstShow()
+    if self.settings.reducedMotion then
+        self.main.Visible = true
+        self.main.BackgroundTransparency = 0
+        self:_quickRestore()
+    else
+        self:_introAnimation()
+    end
+
+    -- Welcome the user once if this is a new/changed account on this device (unless they've
+    -- turned it off in settings). Just a toast now - the profile chip is a toast like any other.
+    local localPlayer = variables.localPlayer
+    if localPlayer and self.settings.welcomeToast and chrome.isNewUser() then
+        self:Toast({
+            title = localPlayer.DisplayName,
+            subtitle = locale.resolve("Signed in as"),
+            subtitleAbove = true, -- reads "Signed in as" / name, label over value
+            avatar = localPlayer.UserId,
+            minWidth = 220, -- match the old license card's width for that roomy right-hand space
+        })
+    end
+end
+
+function Window:_introAnimation()
     -- Intro animation
     self:_setContentVisible(true)
 
@@ -2362,19 +2522,6 @@ function Window:_firstShow()
 
     self.animating = false
     self._revealing = false
-
-    -- Welcome the user once if this is a new/changed account on this device (unless they've
-    -- turned it off in settings). Just a toast now - the profile chip is a toast like any other.
-    local localPlayer = variables.localPlayer
-    if localPlayer and self.settings.welcomeToast and chrome.isNewUser() then
-        self:Toast({
-            title = localPlayer.DisplayName,
-            subtitle = locale.resolve("Signed in as"),
-            subtitleAbove = true, -- reads "Signed in as" / name, label over value
-            avatar = localPlayer.UserId,
-            minWidth = 220, -- match the old license card's width for that roomy right-hand space
-        })
-    end
 end
 
 function Window:GetPath()
@@ -2407,9 +2554,76 @@ function Window:_applyNamedConfig(name)
     -- promotion means the default file becomes this config, unbuilt elements included; repoint
     -- the carry-forward so Save doesnt drop flags for elements that havent registered yet
     local _, defaultPath = persistence.getPath(self)
+    local namedPath = self._loadedConfigPath
     self._loadedConfigPath = defaultPath
-    self:Save()
+    if not self:Save() then
+        self._loadedConfigPath = namedPath
+        return false, "save"
+    end
     return true
+end
+
+-- Capture the current controls first. A change callback can remove a sibling or
+-- create new elements. Never reset the library's own preferences or presets.
+local function collectDefaults(host, controls)
+    for _, control in host.elements do
+        if control.__type == "Group" then
+            collectDefaults(control, controls)
+        elseif control._valueEvents or control.collapsible then
+            table.insert(controls, control)
+        end
+    end
+end
+
+local function restoreDefault(control)
+    if control.collapsible then
+        control:SetCollapsed(control._defaultCollapsed)
+    elseif not valueEvents.isDefault(control) then
+        control:Reset()
+    end
+end
+
+function Window:ResetDefaults()
+    if self.unloaded or self._loading then
+        return false, "busy"
+    end
+    local controls = {}
+    for _, tab in self.tabs do
+        if tab ~= self.rfSettings then
+            collectDefaults(tab, controls)
+        end
+    end
+
+    local complete = true
+    self._loading = true
+    for _, control in controls do
+        if not control._destroyed then
+            local ok = pcall(restoreDefault, control)
+            if not ok then
+                complete = false
+            end
+        end
+    end
+    self._loading = false
+    -- A later callback can change a control that was already reset.
+    for _, control in controls do
+        if not control._destroyed then
+            local restored = if control.collapsible
+                then control.collapsed == control._defaultCollapsed
+                else valueEvents.isDefault(control)
+            if not restored then
+                complete = false
+                break
+            end
+        end
+    end
+    if not complete or self.unloaded then
+        return false, "control"
+    end
+    if self.configuration.autoSave and not self:Save() then
+        return false, "save"
+    end
+    return true, nil
 end
 
 function Window:ListConfigs()
@@ -2437,14 +2651,71 @@ function Window:Set(flag, value)
     return true
 end
 
--- Jump to a tab by handle, name, or its page instance. No-ops on an unknown tab rather
--- than handing JumpTo something it cant resolve.
--- Move the page view only. Tab:Select owns the selection state and the pill, and calls this
--- for the scroll; nothing else should jump pages without going through it.
+-- Move the page view only. Tab:Select owns the selection state and the pill.
 function Window:_jumpTo(page)
-    if page then
-        self.elementsLayout:JumpTo(page)
+    if not page then
+        return
     end
+
+    local function showPageDirectly()
+        for _, child in self.elements:GetChildren() do
+            if child:IsA("ScrollingFrame") then
+                child.Position = UDim2.fromScale(0.5, 0.5)
+                child.Visible = child == page
+            end
+        end
+    end
+
+    local layout = self.elementsLayout
+    if not layout then
+        showPageDirectly()
+        return
+    end
+
+    local request = (self._pageRequest or 0) + 1
+    self._pageRequest = request
+    local function isPending()
+        return not self.unloaded
+            and self._pageRequest == request
+            and page.Parent == self.elements
+            and self.elements.Visible
+            and not self.hidden
+    end
+
+    local function pageIsInView()
+        if layout.CurrentPage ~= page then
+            return false
+        end
+        local containerCenter = self.elements.AbsolutePosition + self.elements.AbsoluteSize / 2
+        local pageCenter = page.AbsolutePosition + page.AbsoluteSize / 2
+        return (pageCenter - containerCenter).Magnitude <= 2
+    end
+
+    pcall(layout.JumpTo, layout, page)
+    if not isPending() then
+        return
+    end
+
+    task.delay(layout.TweenTime + 0.1, function()
+        if not isPending() or pageIsInView() then
+            return
+        end
+
+        local animated = layout.Animated
+        layout.Animated = false
+        pcall(layout.JumpTo, layout, page)
+        layout.Animated = animated
+
+        -- Let Roblox apply the unanimated layout before falling back for this window.
+        task.delay(0.1, function()
+            if not isPending() or pageIsInView() then
+                return
+            end
+            self:DestroySubtree(layout)
+            self.elementsLayout = nil
+            showPageDirectly()
+        end)
+    end)
 end
 
 -- Go to a tab, by name or by the tab itself. Routes through Tab:Select so the selection,
@@ -2524,6 +2795,7 @@ function Window:SetLocale(localeId)
             instance[property] = locale.resolve(source)
         end
     end
+    search.refresh(self)
 end
 
 -- Swap the dev translation hook (source, localeId) -> string?. Follow with SetLocale (or pass the
@@ -2674,7 +2946,11 @@ end
 function Window:_runGuarded(element, fn, ...)
     -- a locked element fires nothing. This is the one place every element's callback goes
     -- through, so locking here is what makes the lock real rather than cosmetic.
-    if element.locked then
+    local host = element.tab
+    while host and host.tab do
+        host = host.tab
+    end
+    if element.locked or (host and host.locked) then
         self:_siaUsed(element, "dead")
         return
     end
@@ -2693,9 +2969,12 @@ function Window:_runGuarded(element, fn, ...)
         element._errored = true
 
         local flashFrame = element.flashTarget or element.main
+        local previousColor = flashFrame.BackgroundColor3
         local quickOut = TweenInfo.new(0.25, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
         variables.tweenService:Create(flashFrame, quickOut, { BackgroundColor3 = self.theme.ErrorColor }):Play()
-        variables.tweenService:Create(element.stroke, quickOut, { Color = self.theme.ErrorStrokeColor }):Play()
+        if element.stroke then
+            variables.tweenService:Create(element.stroke, quickOut, { Color = self.theme.ErrorStrokeColor }):Play()
+        end
         -- minimal elements build without a label, and the flash must survive that
         if element.title then
             element.title.Text = locale.resolve("Error, log recorded in console.")
@@ -2712,19 +2991,19 @@ function Window:_runGuarded(element, fn, ...)
             element.title.Text = locale.resolve(element.name)
         end
         variables.tweenService
-            :Create(
-                flashFrame,
-                TweenInfo.new(0.4, Enum.EasingStyle.Quint, Enum.EasingDirection.In),
-                { BackgroundColor3 = Color3.fromRGB(255, 255, 255) }
-            )
+            :Create(flashFrame, TweenInfo.new(0.4, Enum.EasingStyle.Quint, Enum.EasingDirection.In), {
+                BackgroundColor3 = if element.__type == "Custom" then previousColor else Color3.fromRGB(255, 255, 255),
+            })
             :Play()
-        variables.tweenService
-            :Create(
-                element.stroke,
-                TweenInfo.new(0.6, Enum.EasingStyle.Quint, Enum.EasingDirection.Out),
-                { Color = self.theme.ElementStroke }
-            )
-            :Play()
+        if element.stroke then
+            variables.tweenService
+                :Create(
+                    element.stroke,
+                    TweenInfo.new(0.6, Enum.EasingStyle.Quint, Enum.EasingDirection.Out),
+                    { Color = self.theme.ElementStroke }
+                )
+                :Play()
+        end
         element._errored = false
     end)
 end
@@ -2839,7 +3118,7 @@ function Window:_reveal(instance, props, animate, info)
     if not instance then
         return
     end
-    if animate then
+    if animate and not self.settings.reducedMotion then
         variables.tweenService:Create(instance, info or revealInfo, props):Play()
     else
         for property, value in props do
@@ -3037,6 +3316,10 @@ end
 
 function Window:Unload()
     self.unloaded = true
+    local lifecycle = require(script.Parent.element)
+    for _, tab in self.tabs do
+        lifecycle.teardown(self, tab.elements)
+    end
     if self._sia then
         self._sia:window("close")
     end

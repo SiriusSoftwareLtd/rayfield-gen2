@@ -11,6 +11,7 @@ Keybind.__type = "Keybind"
 
 -- Utility
 local utility = script.Parent.Parent.utility
+local valueEvents = require(utility.valueEvents)
 
 -- Variables
 local variables = require(utility.variables)
@@ -74,8 +75,7 @@ function Keybind.new(tab, properties)
         description = properties.description or properties.Description,
         forgetState = properties.forgetState or properties.ForgetState or tab.forgetState,
 
-        -- the settings' menu-toggle keybind. it drives settings.toggleKeybind, so its clash
-        -- check runs the other way: reject keys an element keybind already owns.
+        -- The settings control drives settings.toggleKeybind and can keep its own key.
         isMenuToggle = properties.isMenuToggle or properties.IsMenuToggle or false,
 
         -- fires when the bound key is pressed (or, in hold mode, with true/false)
@@ -92,6 +92,10 @@ function Keybind.new(tab, properties)
     }, Keybind)
 
     self.value = coerceKey(properties.value or properties.Value or properties.default or properties.Default)
+
+    if not self.isMenuToggle and self.value == self.window.settings.toggleKeybind then
+        self.value = Enum.KeyCode.Unknown
+    end
 
     self.flag = properties.flag
         or properties.Flag
@@ -219,7 +223,7 @@ function Keybind.new(tab, properties)
     -- when the input was already consumed (typing in a box, core UI), so we skip it either way
     -- and keybinds never go off mid-type.
     self.window:ConnectFor(self, variables.userInputService.InputBegan, function(input, processed)
-        if processed then
+        if processed or self.locked or self.tab.locked then
             return
         end
         if self.recording then
@@ -321,35 +325,24 @@ function Keybind:_capture(input)
         return
     end
 
-    if self.isMenuToggle then
-        -- the menu toggle cant land on a key an element keybind already owns, else that press
-        -- would both fire the element and open/close the window. bail and keep the old binding.
+    local conflict
+    if not self.isMenuToggle and key == self.window.settings.toggleKeybind then
+        conflict =
+            string.format(locale.resolve("%s is the menu toggle key. Kept %s."), keyName(key), keyName(self.value))
+    else
         local clash = self.window:_keybindUsing(key, self)
         if clash then
-            self.window:Notify({
-                title = locale.resolve("Keybind unavailable"),
-                content = string.format(
-                    locale.resolve("%s is bound to %s. Kept %s."),
-                    keyName(key),
-                    clash.name,
-                    keyName(self.value)
-                ),
-            })
-            self:_stopRecording()
-            self.window:_flashResult(self, false) -- red: rejected
-            return
-        end
-    elseif key == self.window.settings.toggleKeybind then
-        -- an element keybind cant clash with the menu toggle key, same double-fire problem the
-        -- other way round. bail, tell them, and keep the old binding.
-        self.window:Notify({
-            title = locale.resolve("Keybind unavailable"),
-            content = string.format(
-                locale.resolve("%s is the menu toggle key. Kept %s."),
+            conflict = string.format(
+                locale.resolve("%s is bound to %s. Kept %s."),
                 keyName(key),
+                locale.resolve(clash.name),
                 keyName(self.value)
-            ),
-        })
+            )
+        end
+    end
+
+    if conflict then
+        self.window:Notify({ title = locale.resolve("Keybind unavailable"), content = conflict })
         self:_stopRecording()
         self.window:_flashResult(self, false) -- red: rejected
         return
@@ -363,6 +356,7 @@ function Keybind:_bind(key)
     self.window:_siaUsed(self, "bind")
     self.value = key
     self:_stopRecording()
+    valueEvents.changed(self)
     self.window:_runGuarded(self, self.onChanged, key)
     self.window:_persist(self)
 
@@ -398,7 +392,7 @@ function Keybind:_beginHold(input)
     local heldInputType = input.UserInputType
 
     task.delay(self.holdThreshold, function()
-        if self._holdPress ~= press then
+        if self.window.unloaded or self._holdPress ~= press then
             return -- released (or rebound) before it armed
         end
         self._holding = true
@@ -437,8 +431,7 @@ end
 function Keybind:Set(value, skipChanged)
     local key = coerceKey(value)
 
-    -- same clash rules as interactive capture: a shared bind double-fires, so refuse it and
-    -- keep the current one. covers programmatic sets and config restores alike.
+    -- Scripts and saved configurations may share keys between actions. The menu stays exclusive.
     if key ~= Enum.KeyCode.Unknown then
         if self.isMenuToggle then
             local clash = self.window:_keybindUsing(key, self)
@@ -467,6 +460,7 @@ function Keybind:Set(value, skipChanged)
         self:_sizeBox(true)
     end
 
+    valueEvents.changed(self, skipChanged)
     if not skipChanged then
         self.window:_runGuarded(self, self.onChanged, self.value)
         self.window:_persist(self)

@@ -383,6 +383,10 @@ function Console:_setShown(shown, animate)
 end
 
 function Console:Remove()
+    if self.Destroy then
+        self:Destroy()
+        return
+    end
     if self.descriptor then
         self.descriptor:Remove()
     end

@@ -11,6 +11,7 @@ local config = require(script.Parent.persistenceConfig)
 local settings = require(script.Parent.persistenceSettings)
 
 persistence.getPath = config.getPath
+persistence.exists = config.exists
 persistence.save = config.save
 persistence.load = config.load
 persistence.applyTo = config.applyTo

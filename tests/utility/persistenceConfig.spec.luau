@@ -140,6 +140,60 @@ return function()
             expect(persistenceConfig.save(makeWindow())).to.equal(false)
         end)
 
+        it("keeps the only good copy when recovery fails", function()
+            local path = "Root/Configurations/Main.rfld"
+            files[path] = "torn"
+            files[path .. ".saving"] = "whole"
+            variables.httpService.JSONDecode = function(_, data)
+                if data == "torn" then
+                    error("bad data")
+                end
+                return {}
+            end
+            filesystem.writefile = function(file)
+                files[file] = "torn"
+            end
+            persistenceConfig.load(makeWindow())
+            expect(files[path .. ".saving"]).to.equal("whole")
+        end)
+
+        it("keeps malformed data if backup is truncated", function()
+            local path = "Root/Configurations/Main.rfld"
+            files[path] = "salvageable"
+            variables.httpService.JSONDecode = function()
+                error("bad data")
+            end
+            filesystem.writefile = function(file)
+                files[file] = "torn"
+            end
+            persistenceConfig.load(makeWindow())
+            expect(files[path]).to.equal("salvageable")
+        end)
+
+        it("preserves the verified copy after a short final write", function()
+            local path = "Root/Configurations/Main.rfld"
+            filesystem.writefile = function(file, data)
+                files[file] = if file == path then "torn" else data
+            end
+            local saved = persistenceConfig.save(makeWindow())
+            expect(files[path .. ".saving"]).to.equal("encoded-json")
+            expect(saved).to.equal(false)
+        end)
+
+        it("leaves a temporarily unreadable config alone", function()
+            local path = "Root/Configurations/Main.rfld"
+            files[path] = "current"
+            files[path .. ".saving"] = "old"
+            filesystem.readfile = function(file)
+                if file == path then
+                    error("read failed")
+                end
+                return files[file]
+            end
+            persistenceConfig.load(makeWindow())
+            expect(files[path]).to.equal("current")
+        end)
+
         it("parks a whole copy before it overwrites the real file", function()
             local written = {}
             filesystem.writefile = function(path, content)

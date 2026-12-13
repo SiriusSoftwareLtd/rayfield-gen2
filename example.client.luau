@@ -26,11 +26,11 @@ local translations = {
 }
 
 local window = Rayfield:CreateWindow({
-    name = "Example",
+    name = "Rayfield",
     -- Uptime monitoring: pings your Sentivel heartbeat while the window is open. Skipped in Studio.
     -- See https://docs.sirius.menu/rayfield-gen2/heartbeat
     -- heartbeat = "https://www.sentivel.com/api/heartbeat/<your token>",
-    subtitle = "Rayfield Gen2",
+    subtitle = "Gen2",
     translations = translations,
     sidebarLayout = true, -- flip this for tabs across the top instead of down the left
     configuration = {
@@ -46,6 +46,93 @@ window:CreateSection({ name = "General" })
 
 -- Home ----------------------------------------------------------------------
 local home = window:CreateTab({ name = "Home", icon = 93364949241311 })
+
+-- Set DeveloperControls to false to hide the developer examples.
+if script:GetAttribute("DeveloperControls") ~= false then
+    window:CreateTag({ text = "Preview" })
+    window:CreateTab({ name = "Locked", locked = "This tab is locked" })
+    home:CreateSection({ name = "Audio", collapsible = true, flag = "AudioCollapsed" })
+    local music = home:CreateToggle({ name = "Music", value = true })
+    local volume = home:CreateInput({ name = "Volume", value = "80", min = 0, max = 100, visibleWhen = music })
+    volume:OnChanged(function(value)
+        print("Volume", value)
+    end)
+    home:CreateButton({
+        name = "Reset volume",
+        enabledWhen = music,
+        callback = function()
+            volume:Reset()
+        end,
+    })
+
+    local demo = window:CreateTab({ name = "Developer", icon = 100604009889706 })
+    demo:CreateSection({ name = "Custom control" })
+    local counterButton
+    local counter = demo:CreateCustom({
+        name = "Counter",
+        value = 0,
+        flag = "DemoCounter",
+        height = 42,
+        render = function(frame, control)
+            counterButton = Instance.new("TextButton")
+            counterButton.Size = UDim2.fromScale(1, 1)
+            counterButton.TextSize = 16
+            counterButton.Parent = frame
+            local corner = Instance.new("UICorner")
+            corner.CornerRadius = UDim.new(0, 16)
+            corner.Parent = counterButton
+            control:Connect(counterButton.Activated, function()
+                control:Set(control.value + 1)
+            end)
+            return nil
+        end,
+        update = function(_, value, theme)
+            counterButton.Text = "Count  ·  " .. tostring(value)
+            counterButton.FontFace = theme.Font
+            counterButton.TextColor3 = theme.ContentColor
+            counterButton.BackgroundColor3 = theme.StatBackground
+        end,
+    })
+    demo:CreateButton({
+        name = "Reset counter",
+        callback = function()
+            counter:Reset()
+        end,
+    })
+    demo:CreateSection({ name = "Element updates" })
+    local sample
+    local function createSample()
+        sample = demo:CreateToggle({ name = "Sample toggle", description = "Original description", forgetState = true })
+    end
+    demo:CreateButton({
+        name = "Update label and icon",
+        callback = function()
+            if sample then
+                sample:SetName("Updated toggle")
+                sample:SetDescription("Updated description")
+                sample:SetIcon(93364949241311)
+            end
+        end,
+    })
+    demo:CreateButton({
+        name = "Remove sample",
+        callback = function()
+            if sample then
+                sample:Destroy()
+                sample = nil
+            end
+        end,
+    })
+    demo:CreateButton({
+        name = "Restore sample",
+        callback = function()
+            if not sample then
+                createSample()
+            end
+        end,
+    })
+    createSample()
+end
 
 home:CreateSection({ name = "Gameplay" })
 
@@ -67,6 +154,7 @@ home:CreateToggle({
 
 home:CreateSlider({
     name = "Field of View",
+    aliases = { "FOV", "Camera zoom" },
     range = { 70, 120 },
     increment = 1,
     value = 90,
@@ -414,4 +502,4 @@ whatsNew:CreateToggle({
     end,
 })
 
-window:Navigate("Home")
+window:Navigate(home)

@@ -32,6 +32,20 @@ return function()
             locale.setActive("en")
         end)
 
+        it("keeps lock reasons and edited descriptions current across locale changes", function()
+            local w = makeWindow()
+            w:RegisterTranslations({ ["zz-test"] = { Wait = "Attendre", Revised = "Modifié" } })
+            local tab = w:CreateTab({ name = "General" })
+            local button = tab:CreateButton({ name = "Start", description = "Original", locked = "Wait" })
+            button:SetDescription("Revised")
+            w:SetLocale("zz-test")
+            expect(button.descriptor.titleLabel.Text).to.equal("Attendre")
+            button:Unlock()
+            expect(button.descriptor.titleLabel.Text).to.equal("Modifié")
+            w:SetLocale("en")
+            expect(button.descriptor.titleLabel.Text).to.equal("Revised")
+        end)
+
         it("constructs tabs, tags, flags, and common controls", function()
             local clicked = 0
             local toggleValue = nil
@@ -443,6 +457,53 @@ return function()
             expect(w.selectedTab).to.equal(settings)
         end)
 
+        it("retries a stalled page transition without animation", function()
+            local w = makeWindow()
+            local home = w:CreateTab({ name = "Home" })
+            w:Show()
+            w.settingsAction.callback()
+
+            local layout = w.elementsLayout
+            local jumpTo = layout.JumpTo
+            layout.JumpTo = function(self, page)
+                if not self.Animated then
+                    jumpTo(self, page)
+                end
+            end
+
+            home.topbarItemInteract.MouseButton1Click:Fire()
+            expect(layout.CurrentPage).to.equal(home.tabPage)
+            expect(layout.Animated).to.equal(true)
+            expect(w.elementsLayout).to.equal(layout)
+        end)
+
+        it("shows pages directly if the layout reports a jump but leaves the page offscreen", function()
+            local w = makeWindow()
+            local home = w:CreateTab({ name = "Home" })
+            w:Show()
+            w.settingsAction.callback()
+
+            home.tabPage.AbsolutePosition = Vector2.new(0, 300)
+            home.topbarItemInteract.MouseButton1Click:Fire()
+
+            expect(w.elementsLayout).to.equal(nil)
+            expect(home.tabPage.Visible).to.equal(true)
+            expect(home.tabPage.Position).to.equal(UDim2.fromScale(0.5, 0.5))
+            expect(w.rfSettings.tabPage.Visible).to.equal(false)
+
+            local late = w:CreateTab({ name = "Late" })
+            expect(late.tabPage.Visible).to.equal(false)
+            w.searchAction.callback()
+            expect(w.searchPage.Visible).to.equal(true)
+            expect(home.tabPage.Visible).to.equal(false)
+            w.settingsAction.callback()
+            expect(w.searchPage.Visible).to.equal(false)
+            expect(w.rfSettings.tabPage.Visible).to.equal(true)
+            late.topbarItemInteract.MouseButton1Click:Fire()
+            expect(w.rfSettings.tabPage.Visible).to.equal(false)
+            expect(late.tabPage.Visible).to.equal(true)
+        end)
+
         it("shows, hides, searches, and creates transient surfaces", function()
             local w = makeWindow({
                 name = "Surface Window",
@@ -600,6 +661,144 @@ return function()
             expect(w:Notify({ title = "Late" })).never.to.be.ok()
             expect(w:Toast({ title = "Late" })).never.to.be.ok()
             expect(w:Popup({ title = "Late" })).never.to.be.ok()
+        end)
+
+        describe("popup content", function()
+            local variables = helpers.requireUtility("variables")
+            local originalGetTextBoundsAsync
+
+            beforeEach(function()
+                originalGetTextBoundsAsync = variables.textService.GetTextBoundsAsync
+            end)
+
+            afterEach(function()
+                variables.textService.GetTextBoundsAsync = originalGetTextBoundsAsync
+            end)
+
+            local function childOfClass(parent, className)
+                for _, child in parent:GetChildren() do
+                    if child.ClassName == className then
+                        return child
+                    end
+                end
+                return nil
+            end
+
+            local function openWithParagraph(height)
+                variables.textService.GetTextBoundsAsync = function(_, params)
+                    return { X = params.Width, Y = height }
+                end
+                local w = makeWindow()
+                return w:Popup({ title = "Unload Cloud?", content = "This will unload the ui." })
+            end
+
+            it("puts a paragraph that fits straight on the card, at the header's width", function()
+                local popup = openWithParagraph(40)
+
+                expect(childOfClass(popup.card, "ScrollingFrame")).never.to.be.ok()
+                local paragraph = childOfClass(popup.card, "TextLabel")
+                expect(paragraph).to.be.ok()
+                expect(paragraph.Size.X.Scale).to.equal(1)
+                expect(paragraph.Size.X.Offset).to.equal(0)
+                expect(paragraph.Size.Y.Offset).to.equal(40)
+                popup:Close()
+            end)
+
+            it("scrolls a long paragraph in a region that keeps the text in line with the title", function()
+                local popup = openWithParagraph(500)
+
+                local region = childOfClass(popup.card, "ScrollingFrame")
+                expect(region).to.be.ok()
+                expect(region.Size.X.Scale).to.equal(1)
+                expect(region.Size.X.Offset).to.equal(8) -- reaches 4px into each side's padding
+                local padding = childOfClass(region, "UIPadding")
+                expect(padding.PaddingLeft.Offset).to.equal(4)
+
+                local paragraph = childOfClass(region, "TextLabel")
+                expect(paragraph.Size.X.Scale).to.equal(0)
+                expect(paragraph.Size.X.Offset).to.equal(356) -- the card's inner width
+                popup:Close()
+            end)
+        end)
+
+        local function checkPendingHold(unload)
+            local w = makeWindow()
+            w:Show()
+            local tab = w:CreateTab({ name = "Main" })
+            local fired = false
+            local bind = tab:CreateKeybind({
+                name = "Hold",
+                value = Enum.KeyCode.H,
+                hold = true,
+                callback = function()
+                    fired = true
+                end,
+            })
+            local original = task.delay
+            local pending
+            task.delay = function(_, callback)
+                pending = callback
+            end
+            bind:_beginHold({ KeyCode = Enum.KeyCode.H, UserInputType = Enum.UserInputType.Keyboard })
+            task.delay = original
+            if unload then
+                w:Unload()
+            else
+                tab:Remove()
+            end
+            pending()
+            expect(fired).to.equal(false)
+        end
+
+        it("cancels pending holds when a tab is removed", function()
+            checkPendingHold(false)
+        end)
+
+        it("cancels pending holds when a window unloads", function()
+            checkPendingHold(true)
+        end)
+
+        it("ignores mouse clicks after clearing toggle", function()
+            local w = makeWindow()
+            w:Show()
+            w.settings.toggleKeybind = Enum.KeyCode.Unknown
+            helpers.services.UserInputService.InputBegan:Fire({
+                KeyCode = Enum.KeyCode.Unknown,
+                UserInputType = Enum.UserInputType.MouseButton1,
+            }, false)
+            expect(w.hidden).to.equal(false)
+        end)
+
+        it("reserves the toggle on keybind creation", function()
+            local w = makeWindow()
+            w:Show()
+            local tab = w:CreateTab({ name = "Main" })
+            local fired = false
+            tab:CreateKeybind({
+                name = "Hotkey",
+                value = w.settings.toggleKeybind,
+                callback = function()
+                    fired = true
+                end,
+            })
+            helpers.services.UserInputService.InputBegan:Fire({
+                KeyCode = w.settings.toggleKeybind,
+                UserInputType = Enum.UserInputType.Keyboard,
+            }, false)
+            expect(fired).to.equal(false)
+        end)
+
+        it("reports failed config promotion", function()
+            local w = makeWindow()
+            w.Load = function()
+                w._loadedConfigPath = "Alt.rfld"
+                return true
+            end
+            w.Save = function()
+                return false
+            end
+            expect(w:_applyNamedConfig("Alt")).to.equal(false)
+            expect(w._loadedConfigPath).to.equal("Alt.rfld")
         end)
 
         it("clears keybind recording when its tab is removed and keeps the toggle key alive", function()
@@ -801,6 +1000,27 @@ return function()
                 end
                 return false
             end
+
+            it("handles a custom callback error without a stroke or title", function()
+                local w = makeWindow()
+                local tab = w:CreateTab({ name = "Main" })
+                local color = Color3.fromRGB(20, 30, 40)
+                local custom = tab:CreateCustom({
+                    name = "Custom failure",
+                    value = false,
+                    render = function(frame)
+                        frame.BackgroundColor3 = color
+                    end,
+                    callback = function()
+                        error("boom")
+                    end,
+                })
+
+                custom:Set(true)
+                expect(custom._errored).to.equal(false)
+                expect(sawWarning("Custom failure")).to.equal(true)
+                expect(custom.main.BackgroundColor3).to.equal(color)
+            end)
 
             it("keeps a toggle working after its callback throws", function()
                 local w = makeWindow()
@@ -1137,6 +1357,163 @@ return function()
             expect(type(files[fullPath])).to.equal("string")
             return variables.httpService:JSONDecode(files[fullPath])
         end
+
+        local function findControl(host, name)
+            for _, control in host.elements do
+                if control.name == name then
+                    return control
+                end
+                if control.__type == "Group" then
+                    local found = findControl(control, name)
+                    if found then
+                        return found
+                    end
+                end
+            end
+            return nil
+        end
+
+        local function openConfirmation(w, name)
+            local dialog
+            local original = w.Popup
+            w.Popup = function(self, props)
+                dialog = original(self, props)
+                return dialog
+            end
+            findControl(w.rfSettings, name).callback()
+            w.Popup = original
+            return dialog
+        end
+
+        local function choose(dialog, name)
+            for _, label in dialog.screenGui:GetDescendants() do
+                if label.ClassName == "TextLabel" and label.Text == name then
+                    for _, button in label.Parent:GetChildren() do
+                        if button.ClassName == "TextButton" then
+                            button.MouseButton1Click:Fire()
+                            return
+                        end
+                    end
+                end
+            end
+            error("Missing dialog action " .. name)
+        end
+
+        it("confirms overwriting a saved name, including sanitized collisions", function()
+            local w = newWindow(false)
+            local toggle = w:CreateTab({ name = "General" }):CreateToggle({ name = "Effects" })
+            local name = findControl(w.rfSettings, "Configuration Name")
+            name:Set("Quiet")
+            expect(openConfirmation(w, "Save")).to.equal(nil)
+            toggle:Set(true)
+            local dialog = openConfirmation(w, "Save")
+            expect(dialog.subtitle).to.equal("Quiet")
+            choose(dialog, "Cancel")
+            expect(w:Load("Quiet")).to.equal(true)
+            expect(toggle.value).to.equal(false)
+            toggle:Set(true)
+            name:Set("Qu:iet")
+            dialog = openConfirmation(w, "Save")
+            expect(dialog.subtitle).to.equal("Quiet")
+            name:Set("Other")
+            choose(dialog, "Overwrite")
+            toggle:Set(false)
+            w:Load("Quiet")
+            expect(toggle.value).to.equal(true)
+            expect(w:Load("Other")).to.equal(false)
+        end)
+
+        it("checks for an interrupted save and asks before replacing it", function()
+            local w = newWindow(false)
+            local _, fullPath = w:GetPath()
+            files[fullPath .. ".saving"] = "{}"
+            findControl(w.rfSettings, "Configuration Name"):Set("FarmSave")
+            local dialog = openConfirmation(w, "Save")
+            choose(dialog, "Cancel")
+            expect(files[fullPath .. ".saving"]).to.equal("{}")
+            expect(files[fullPath]).to.equal(nil)
+        end)
+
+        it("resets nested controls in one default save and preserves presets and preferences", function()
+            local w = newWindow(false)
+            local tab = w:CreateTab({ name = "General" })
+            local section = tab:CreateSection({ name = "Audio", collapsible = true })
+            local group = tab:CreateGroup()
+            local music = group:CreateToggle({ name = "Music", value = true })
+            local volume = tab:CreateInput({ name = "Volume", value = "40", min = 0, max = 100, visibleWhen = music })
+            local calls = 0
+            tab:CreateToggle({
+                name = "Untouched",
+                callback = function()
+                    calls += 1
+                end,
+            })
+            local pref = findControl(w.rfSettings, "Keep window on screen")
+            pref:Set(false, true)
+            volume:Set(80)
+            music:Set(false)
+            section:Collapse()
+            w:Save("Quiet")
+            local saves = 0
+            local save = w.Save
+            w.Save = function(self, name)
+                saves += 1
+                return save(self, name)
+            end
+            choose(openConfirmation(w, "Reset to defaults"), "Cancel")
+            expect(saves).to.equal(0)
+            expect(volume.value).to.equal("80")
+            choose(openConfirmation(w, "Reset to defaults"), "Reset controls")
+            expect(saves).to.equal(1)
+            expect(decodeConfig(w).Volume).to.equal("40")
+            expect(volume.main.Visible).to.equal(true)
+            expect(music.value).to.equal(true)
+            expect(section:IsCollapsed()).to.equal(false)
+            expect(pref.value).to.equal(false)
+            expect(calls).to.equal(0)
+            w:Load("Quiet")
+            expect(volume.value).to.equal("80")
+            expect(music.value).to.equal(false)
+        end)
+
+        it("does not save a partial reset when a callback changes an earlier control", function()
+            local w = newWindow(false)
+            local tab = w:CreateTab({ name = "General" })
+            local first = tab:CreateToggle({ name = "First" })
+            local second = tab:CreateToggle({
+                name = "Second",
+                callback = function()
+                    first:Set(true)
+                end,
+            })
+            second:Set(true, true)
+            table.clear(files)
+            local ok, reason = w:ResetDefaults()
+            expect(ok).to.equal(false)
+            expect(reason).to.equal("control")
+            expect(next(files)).to.equal(nil)
+        end)
+
+        it("reports reset failures and releases the loading guard", function()
+            local w = newWindow(false)
+            local tab = w:CreateTab({ name = "General" })
+            local toggle = tab:CreateToggle({ name = "Audio" })
+            toggle:Set(true, true)
+            w.Save = function()
+                return false
+            end
+            local ok, reason = w:ResetDefaults()
+            expect(ok).to.equal(false)
+            expect(reason).to.equal("save")
+            toggle:Set(true, true)
+            toggle.Reset = function()
+                error("failed control")
+            end
+            ok, reason = w:ResetDefaults()
+            expect(ok).to.equal(false)
+            expect(reason).to.equal("control")
+            expect(w._loading).to.equal(false)
+        end)
 
         it("autosaves a change and autoLoads it into a fresh window with an explicit flag", function()
             -- session 1: the player flips a toggle, autosave writes the file

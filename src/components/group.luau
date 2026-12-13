@@ -24,6 +24,9 @@ local moveable = require(script.Parent.Parent.utility.moveable)
 local log = require(script.Parent.Parent.utility.log)
 local assignOrder = require(script.Parent.Parent.utility.ordering)
 
+local lifecycle = require(script.Parent.element)
+Group._refreshVisibility = lifecycle.refreshVisibility
+
 local elementPadding = 8
 
 -- these render fine side by side in a row: the compact builds (button/toggle/stat) and
@@ -103,6 +106,7 @@ function Group:_add(componentName, properties)
     local element = require(script.Parent[componentName]).new(self, properties)
     table.insert(self.elements, element)
     assignOrder(element, #self.elements * 10)
+    lifecycle.attach(element, properties)
     self.window:_restoreLate(element)
 
     if self.compact then
@@ -204,6 +208,7 @@ function Group:_addGroup(properties)
 
     local group = Group.new(self, properties)
     table.insert(self.elements, group)
+    lifecycle.attach(group, properties)
     group.main.LayoutOrder = #self.elements * 10
     self:_reflowRow()
     return group
@@ -225,6 +230,7 @@ function Group:_moveElement(element, targetIndex)
     for i, el in self.elements do
         assignOrder(el, i * 10)
     end
+    self:_refreshVisibility()
 end
 
 -- children live in group.elements, not tab.elements, so forward the reveal down.
