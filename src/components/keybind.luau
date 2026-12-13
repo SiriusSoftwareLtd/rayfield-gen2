@@ -11,6 +11,7 @@ Keybind.__type = "Keybind"
 
 -- Utility
 local utility = script.Parent.Parent.utility
+local valueEvents = require(utility.valueEvents)
 
 -- Variables
 local variables = require(utility.variables)
@@ -223,7 +224,7 @@ function Keybind.new(tab, properties)
     -- when the input was already consumed (typing in a box, core UI), so we skip it either way
     -- and keybinds never go off mid-type.
     self.window:ConnectFor(self, variables.userInputService.InputBegan, function(input, processed)
-        if processed then
+        if processed or self.locked then
             return
         end
         if self.recording then
@@ -367,6 +368,7 @@ function Keybind:_bind(key)
     self.window:_siaUsed(self, "bind")
     self.value = key
     self:_stopRecording()
+    valueEvents.changed(self)
     self.window:_runGuarded(self, self.onChanged, key)
     self.window:_persist(self)
 
@@ -471,6 +473,7 @@ function Keybind:Set(value, skipChanged)
         self:_sizeBox(true)
     end
 
+    valueEvents.changed(self, skipChanged)
     if not skipChanged then
         self.window:_runGuarded(self, self.onChanged, self.value)
         self.window:_persist(self)

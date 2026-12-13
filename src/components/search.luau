@@ -32,6 +32,9 @@ local function unitText(unit)
         local parts = {}
         local function walk(group)
             for _, child in group.elements do
+                if child._effectiveVisible == false then
+                    continue
+                end
                 if child.__type == "Group" then
                     walk(child)
                 elseif child.name then
@@ -97,7 +100,8 @@ local function applyFilter(window, query)
     query = string.lower(query or "")
     local anyVisible = false
     for _, entry in window._searchUnits do
-        local match = query == "" or string.find(entry.text, query, 1, true) ~= nil
+        local match = entry.unit._effectiveVisible ~= false
+            and (query == "" or string.find(entry.text, query, 1, true) ~= nil)
         entry.unit.main.Visible = match
         if entry.unit.descriptor then
             entry.unit.descriptor.main.Visible = match
@@ -120,7 +124,6 @@ local function gatherUnits(window)
             text = string.lower(unitText(unit)),
             homeParent = main.Parent,
             homeOrder = main.LayoutOrder,
-            descOrder = unit.descriptor and unit.descriptor.main.LayoutOrder,
         })
 
         main.LayoutOrder = order * 10
@@ -129,7 +132,7 @@ local function gatherUnits(window)
         if unit.descriptor then
             unit.descriptor.main.LayoutOrder = order * 10 + 1
             unit.descriptor.main.Parent = window.searchPage
-            unit.descriptor.main.Visible = true
+            unit.descriptor.main.Visible = unit._effectiveVisible ~= false
         end
     end
 end
@@ -142,15 +145,25 @@ local function restoreUnits(window)
         if unit.main and unit.main.Parent then
             unit.main.LayoutOrder = entry.homeOrder
             unit.main.Parent = entry.homeParent
-            unit.main.Visible = true
+            unit.main.Visible = unit._effectiveVisible ~= false
         end
         if unit.descriptor and unit.descriptor.main and unit.descriptor.main.Parent then
-            unit.descriptor.main.LayoutOrder = entry.descOrder
+            unit.descriptor.main.LayoutOrder = entry.homeOrder + 1
             unit.descriptor.main.Parent = entry.homeParent
-            unit.descriptor.main.Visible = true
+            unit.descriptor.main.Visible = unit._effectiveVisible ~= false
         end
     end
     window._searchUnits = {}
+end
+
+function search.refresh(window)
+    if not window._searching then
+        return
+    end
+    for _, entry in window._searchUnits do
+        entry.text = string.lower(unitText(entry.unit))
+    end
+    applyFilter(window, window.searchInput.Text)
 end
 
 function search.open(window)

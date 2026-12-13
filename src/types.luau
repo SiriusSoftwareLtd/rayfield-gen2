@@ -55,28 +55,45 @@ export type TagProps = {
     order: number?,
 }
 
+export type ChangeConnection = {
+    Connected: boolean,
+    Disconnect: (self: any) -> (),
+}
+type Source = Toggle | Slider | Dropdown | Input | Keybind | ColorPicker | Custom
+export type Condition = Source | { source: Source, test: (value: any) -> boolean }
+
 export type SectionProps = {
+    visibleWhen: Condition?,
+    collapsible: boolean?,
+    collapsed: boolean?,
+    flag: string?,
+    forgetState: boolean?,
     name: string?,
     icon: (string | number)?,
 }
 
 export type TextProps = {
+    visibleWhen: Condition?,
     name: string?, -- the title above the body; either half can be left out
     text: string?, -- the body
     icon: (string | number)?,
 }
 
 export type DividerProps = {
+    visibleWhen: Condition?,
     text: string?, -- an optional word in the middle of the rule
     spacing: number?, -- room above and below, in pixels
     line: boolean?, -- false draws no rule, leaving only the room
 }
 
 export type GroupProps = {
+    visibleWhen: Condition?,
     direction: string?, -- "row" | "column" (default row); "horizontal"/"vertical" also work
 }
 
 export type ButtonProps = {
+    visibleWhen: Condition?,
+    enabledWhen: Condition?,
     name: string?,
     description: string?,
     icon: (string | number)?,
@@ -84,6 +101,8 @@ export type ButtonProps = {
 }
 
 export type ToggleProps = {
+    visibleWhen: Condition?,
+    enabledWhen: Condition?,
     name: string?,
     description: string?,
     icon: (string | number)?,
@@ -94,6 +113,8 @@ export type ToggleProps = {
 }
 
 export type SliderProps = {
+    visibleWhen: Condition?,
+    enabledWhen: Condition?,
     name: string?,
     description: string?,
     icon: (string | number)?,
@@ -109,6 +130,8 @@ export type SliderProps = {
 }
 
 export type DropdownProps = {
+    visibleWhen: Condition?,
+    enabledWhen: Condition?,
     name: string?,
     description: string?,
     icon: (string | number)?,
@@ -122,6 +145,8 @@ export type DropdownProps = {
 }
 
 export type InputProps = {
+    visibleWhen: Condition?,
+    enabledWhen: Condition?,
     name: string?,
     description: string?,
     icon: (string | number)?,
@@ -129,12 +154,19 @@ export type InputProps = {
     value: string?,
     placeholder: string?,
     numeric: boolean?,
+    min: number?,
+    max: number?,
+    maxLength: number?,
+    pattern: string?,
+    validate: ((text: string) -> (boolean, string?))?,
     clearOnFocus: boolean?,
     forgetState: boolean?,
     callback: ((value: string) -> ())?,
 }
 
 export type KeybindProps = {
+    visibleWhen: Condition?,
+    enabledWhen: Condition?,
     name: string?,
     description: string?,
     icon: (string | number)?,
@@ -149,6 +181,8 @@ export type KeybindProps = {
 }
 
 export type ColorPickerProps = {
+    visibleWhen: Condition?,
+    enabledWhen: Condition?,
     name: string?,
     description: string?,
     icon: (string | number)?,
@@ -160,6 +194,7 @@ export type ColorPickerProps = {
 }
 
 export type StatProps = {
+    visibleWhen: Condition?,
     name: string?,
     description: string?,
     icon: (string | number)?,
@@ -174,6 +209,7 @@ export type StatProps = {
 }
 
 export type ProgressProps = {
+    visibleWhen: Condition?,
     name: string?,
     description: string?,
     icon: (string | number)?,
@@ -187,6 +223,7 @@ export type ProgressProps = {
 }
 
 export type ConsoleProps = {
+    visibleWhen: Condition?,
     name: string?,
     description: string?,
     text: string?, -- the body
@@ -237,7 +274,21 @@ export type PopupProps = {
 
 -- Handles ------------------------------------------------------------------
 -- Every element can be reordered within its tab.
+type Caption = {
+    SetName: (self: any, name: string) -> (),
+    SetIcon: (self: any, icon: (string | number)?) -> (),
+}
+type Described = {
+    SetDescription: (self: any, description: string?) -> (),
+}
+type Observable<T> = {
+    Reset: (self: any, skipCallback: boolean?) -> (),
+    OnChanged: (self: any, callback: (T) -> ()) -> ChangeConnection,
+}
+
 export type Moveable = {
+    Destroy: (self: any) -> (),
+    SetVisible: (self: any, visible: boolean) -> (),
     MoveTo: (self: any, index: number) -> (),
     MoveToTop: (self: any) -> (),
     MoveToBottom: (self: any) -> (),
@@ -248,24 +299,25 @@ export type Moveable = {
 -- Every element you can operate takes a lock: it dims, stops taking input, and its callback
 -- wont fire. Display-only elements dont have one.
 export type Lockable = {
+    SetEnabled: (self: any, enabled: boolean) -> (),
     Lock: (self: any, reason: string?) -> (),
     Unlock: (self: any) -> (),
     IsLocked: (self: any) -> boolean,
 }
 
-export type Button = Moveable & Lockable & {}
+export type Button = Moveable & Caption & Described & Lockable & {}
 
-export type Toggle = Moveable & Lockable & {
+export type Toggle = Moveable & Caption & Described & Observable<boolean> & Lockable & {
     value: boolean,
     Set: (self: Toggle, value: boolean, skipCallback: boolean?) -> (),
 }
 
-export type Slider = Moveable & Lockable & {
+export type Slider = Moveable & Caption & Described & Observable<number> & Lockable & {
     value: number,
     Set: (self: Slider, value: number, skipCallback: boolean?) -> (),
 }
 
-export type Dropdown = Moveable & Lockable & {
+export type Dropdown = Moveable & Caption & Described & Observable<any> & Lockable & {
     value: { string }, -- always stored pruned to the current options, even single-select
     Set: (self: Dropdown, value: string | { string }, skipCallback: boolean?) -> (),
     Refresh: (self: Dropdown, options: { string }) -> (),
@@ -273,30 +325,32 @@ export type Dropdown = Moveable & Lockable & {
     Remove: (self: Dropdown, option: string) -> (),
 }
 
-export type Input = Moveable & Lockable & {
+export type Input = Moveable & Caption & Described & Observable<string> & Lockable & {
     value: string,
-    Set: (self: Input, value: string, skipCallback: boolean?) -> (),
+    Set: (self: Input, value: string | number, skipCallback: boolean?) -> (boolean, string?),
 }
 
-export type Keybind = Moveable & Lockable & {
+export type Keybind = Moveable & Caption & Described & Observable<EnumItem> & Lockable & {
     value: EnumItem,
     Set: (self: Keybind, value: EnumItem | string, skipChanged: boolean?) -> (),
 }
 
-export type ColorPicker = Moveable & Lockable & {
+export type ColorPicker = Moveable & Caption & Described & Lockable & {
+    Reset: (self: any, skipCallback: boolean?) -> (),
+    OnChanged: (self: any, callback: (Color3, number) -> ()) -> ChangeConnection,
     value: Color3,
     alpha: number,
     Set: (self: ColorPicker, value: Color3 | string, skipCallback: boolean?) -> (),
     SetAlpha: (self: ColorPicker, alpha: number, skipCallback: boolean?) -> (),
 }
 
-export type Stat = Moveable & {
+export type Stat = Moveable & Caption & Described & {
     value: number,
     Set: (self: Stat, value: number) -> (),
     ResetBaseline: (self: Stat, value: number?) -> (),
 }
 
-export type Progress = Moveable & {
+export type Progress = Moveable & Caption & Described & {
     value: number,
     Set: (self: Progress, value: number) -> (),
     Get: (self: Progress) -> number,
@@ -307,7 +361,7 @@ export type Progress = Moveable & {
     Remove: (self: Progress) -> (),
 }
 
-export type Console = Moveable & {
+export type Console = Moveable & Described & {
     Set: (self: Console, text: string) -> (),
     Append: (self: Console, line: string) -> (), -- multi-line splits, so the cap still counts
     Clear: (self: Console) -> (),
@@ -317,7 +371,13 @@ export type Console = Moveable & {
     Remove: (self: Console) -> (),
 }
 
-export type Section = Moveable & {}
+export type Section = Moveable & Caption & {
+    SetCollapsed: (self: Section, collapsed: boolean) -> (),
+    IsCollapsed: (self: Section) -> boolean,
+    Toggle: (self: Section) -> (),
+    Expand: (self: Section) -> (),
+    Collapse: (self: Section) -> (),
+}
 
 -- A heading in the sidebar rail rather than in a tab's element list. Not Moveable: the rail
 -- orders itself by the order tabs and sections are created, the way tabs themselves do.
@@ -325,7 +385,7 @@ export type TabSection = {
     Remove: (self: TabSection) -> (),
 }
 
-export type Text = Moveable & {
+export type Text = Moveable & Caption & {
     name: string, -- the title
     text: string, -- the body
     Set: (self: Text, text: string) -> (),
@@ -367,7 +427,26 @@ export type Group = Moveable & {
     CreateGroup: (self: Group, props: GroupProps?) -> Group,
 }
 
+type CustomValue = string | boolean | number
+export type Custom = Moveable & Lockable & Observable<CustomValue> & {
+    value: CustomValue,
+    Set: (self: Custom, value: CustomValue, skipCallback: boolean?) -> (),
+    Connect: (self: Custom, signal: RBXScriptSignal, callback: (...any) -> ()) -> RBXScriptConnection,
+}
+export type CustomProps = {
+    visibleWhen: Condition?,
+    enabledWhen: Condition?,
+    name: string?,
+    height: number?,
+    flag: string?,
+    forgetState: boolean?,
+    value: CustomValue,
+    render: (frame: Frame, control: Custom, theme: Theme) -> (() -> ())?,
+    update: ((frame: Frame, value: CustomValue, theme: Theme) -> ())?,
+    callback: ((value: CustomValue) -> ())?,
+}
 export type Tab = {
+    CreateCustom: (self: Tab, props: CustomProps) -> Custom,
     Select: (self: Tab, noAnimation: boolean?) -> (),
     Deselect: (self: Tab, noAnimation: boolean?) -> (),
     Remove: (self: Tab) -> (),

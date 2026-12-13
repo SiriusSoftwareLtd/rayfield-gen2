@@ -11,6 +11,7 @@ Slider.__type = "Slider"
 
 -- Utility
 local utility = script.Parent.Parent.utility
+local valueEvents = require(utility.valueEvents)
 
 -- Variables
 local variables = require(utility.variables)
@@ -569,6 +570,7 @@ function Slider:_updateFromMouse()
         end
         self._lastValue = value
         self:_renderProgress(followInfo)
+        valueEvents.changed(self)
         self:_fireCallback(value)
     end
 end
@@ -634,6 +636,7 @@ function Slider:Set(value, skipCallback)
     self._lastValue = value
     self:_renderProgress(tweenInfo)
 
+    valueEvents.changed(self, skipCallback)
     if not skipCallback then
         self:_fireCallback(value)
         self.window:_persist(self)

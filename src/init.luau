@@ -14,6 +14,11 @@ local types = require(script.types)
 
 -- re-export public types so consumers can annotate against Rayfield.Window etc
 export type Theme = types.Theme
+export type Custom = types.Custom
+export type CustomProps = types.CustomProps
+export type ChangeConnection = types.ChangeConnection
+export type Condition = types.Condition
+
 export type Translator = types.Translator
 export type Translations = types.Translations
 export type WindowConfiguration = types.WindowConfiguration

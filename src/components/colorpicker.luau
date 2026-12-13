@@ -11,6 +11,7 @@ ColorPicker.__type = "ColorPicker"
 
 -- Utility
 local utility = script.Parent.Parent.utility
+local valueEvents = require(utility.valueEvents)
 
 -- Variables
 local variables = require(utility.variables)
@@ -968,6 +969,7 @@ function ColorPicker:_pump()
 
     self.value = Color3.fromHSV(self.hue, self.sat, self.val)
     self:_render("drag")
+    valueEvents.changed(self)
     self:_fireCallback()
 end
 
@@ -1208,6 +1210,7 @@ function ColorPicker:Set(color, skipCallback)
     -- ease the cursors only when the picker is open, otherwise theres nothing on screen to move
     self:_render(if self._isOpen then "animate" else "instant")
 
+    valueEvents.changed(self, skipCallback)
     if not skipCallback then
         self:_fireCallback()
         self.window:_persist(self)
@@ -1218,6 +1221,7 @@ function ColorPicker:SetAlpha(alpha, skipCallback)
     self.alpha = clamp01(if type(alpha) == "number" then alpha else self.alpha)
     self:_render(if self._isOpen then "animate" else "instant")
 
+    valueEvents.changed(self, skipCallback)
     if not skipCallback then
         self:_fireCallback()
         self.window:_persist(self)

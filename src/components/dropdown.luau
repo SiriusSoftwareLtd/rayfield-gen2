@@ -11,6 +11,7 @@ Dropdown.__type = "Dropdown"
 
 -- Utility
 local utility = script.Parent.Parent.utility
+local valueEvents = require(utility.valueEvents)
 
 -- Variables
 local variables = require(utility.variables)
@@ -636,6 +637,7 @@ function Dropdown.new(tab, properties)
                     if position and #self.options > 1 then (position - 1) / (#self.options - 1) else 0
                 )
 
+                valueEvents.changed(self)
                 self.window:_runGuarded(self, self.callback, self:_callbackValue())
                 self.window:_persist(self)
 
@@ -990,6 +992,7 @@ function Dropdown:_afterBulkChange()
     end
     self:_updateSelectedLabel()
     self:_updateCorners()
+    valueEvents.changed(self)
     self.window:_runGuarded(self, self.callback, self:_callbackValue())
     self.window:_persist(self)
     hapticEngine.click()
@@ -1335,6 +1338,7 @@ function Dropdown:Refresh(newOptions)
 
     -- the visible selection changed (options arrived or dropped): tell the dev and save it
     if selectionChanged then
+        valueEvents.changed(self)
         self.window:_runGuarded(self, self.callback, self:_callbackValue())
         self.window:_persist(self)
     end
@@ -1366,6 +1370,7 @@ function Dropdown:Add(option)
     -- the visible selection changed (the pending option arrived): tell the dev and save it
     if selectionChanged then
         self._updateSelectedLabel()
+        valueEvents.changed(self)
         self.window:_runGuarded(self, self.callback, self:_callbackValue())
         self.window:_persist(self)
     end
@@ -1402,6 +1407,7 @@ function Dropdown:Remove(option)
         table.remove(self.value, valueIdx)
         self._updateSelectedLabel()
         -- removing a selected option changes the selection; surface and save that
+        valueEvents.changed(self)
         self.window:_runGuarded(self, self.callback, self:_callbackValue())
         self.window:_persist(self)
     end
@@ -1421,6 +1427,7 @@ function Dropdown:Set(value, skipCallback)
     end
     self._updateSelectedLabel()
 
+    valueEvents.changed(self, skipCallback)
     if not skipCallback then
         self.window:_runGuarded(self, self.callback, self:_callbackValue())
         self.window:_persist(self) -- skipCallback means apply quietly, so dont autosave either

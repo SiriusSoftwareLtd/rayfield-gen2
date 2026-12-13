@@ -19,43 +19,8 @@ local hapticEngine = require(utility.HapticEngine)
 local search = require(script.Parent.search)
 local tabSelector = require(script.Parent.tabSelector)
 
--- Walk a tab or group's children (groups nest) and tear each element down: drop its flag from
--- the window registry and disconnect every connection it owns, so nothing outlives the
--- instances we're about to destroy.
-local function teardownElements(window, elements)
-    for _, element in elements do
-        if element.__type == "Group" then
-            teardownElements(window, element.elements)
-        else
-            window:_unregisterControl(element)
-        end
-
-        -- A queued hold timer can run after the release connection is gone.
-        element._holdPress = nil
-        -- persistent connections filed via window:ConnectFor
-        if element.connections then
-            for _, connection in element.connections do
-                window:Disconnect(connection)
-            end
-            element.connections = nil
-        end
-
-        -- transient, self-managed connections that may still be live if removed mid-interaction
-        if element._dragConnection then
-            element._dragConnection:Disconnect()
-            element._dragConnection = nil
-        end
-        -- a keybind removed mid-rebind would otherwise leave the window skipping its toggle
-        -- key (and every keybind bailing) forever
-        if window._recordingKeybind == element then
-            window._recordingKeybind = nil
-        end
-        if element._outsideClickConn then
-            window:Disconnect(element._outsideClickConn)
-            element._outsideClickConn = nil
-        end
-    end
-end
+local lifecycle = require(script.Parent.element)
+Tab._refreshVisibility = lifecycle.refreshVisibility
 
 local selectTweenInfo = TweenInfo.new(0.4, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
 local hoverTweenInfo = TweenInfo.new(0.25, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
@@ -232,12 +197,13 @@ end
 
 -- shared tail for every CreateX: track it, order it, and reveal it if the window is
 -- already open. without this, elements added after Window:Show stay fully transparent.
-function Tab:_register(element, kind)
+function Tab:_register(element, properties, kind)
     table.insert(self.elements, element)
     if kind then
         self.window:_siaElement(element, kind)
     end
     assignOrder(element, #self.elements * 10)
+    lifecycle.attach(element, properties)
     self.window:_restoreLate(element)
 
     if not self.window.hidden then
@@ -249,12 +215,12 @@ end
 
 -- Button
 function Tab:CreateButton(properties)
-    return self:_register(require(script.Parent.button).new(self, properties), "button")
+    return self:_register(require(script.Parent.button).new(self, properties), properties, "button")
 end
 
 -- Switch/Toggle
 function Tab:CreateToggle(properties)
-    return self:_register(require(script.Parent.toggle).new(self, properties), "toggle")
+    return self:_register(require(script.Parent.toggle).new(self, properties), properties, "toggle")
 end
 
 function Tab:CreateSwitch(properties)
@@ -263,7 +229,7 @@ end
 
 -- Section
 function Tab:CreateSection(properties)
-    local section = self:_register(require(script.Parent.section).new(self, properties))
+    local section = self:_register(require(script.Parent.section).new(self, properties), properties)
     if self.window._sia then
         self.window._sia:section(self.window:_siaTab(self), properties and (properties.name or properties.Name))
     end
@@ -272,61 +238,68 @@ end
 
 -- Text (a title, a body, or both)
 function Tab:CreateText(properties)
-    return self:_register(require(script.Parent.text).new(self, properties))
+    return self:_register(require(script.Parent.text).new(self, properties), properties)
 end
 
 -- Divider
 function Tab:CreateDivider(properties)
-    return self:_register(require(script.Parent.divider).new(self, properties))
+    return self:_register(require(script.Parent.divider).new(self, properties), properties)
 end
 
 -- Stat
 -- Progress bar
 function Tab:CreateProgress(properties)
-    return self:_register(require(script.Parent.progress).new(self, properties))
+    return self:_register(require(script.Parent.progress).new(self, properties), properties)
 end
 
 -- Console / code block
 function Tab:CreateConsole(properties)
-    return self:_register(require(script.Parent.console).new(self, properties))
+    return self:_register(require(script.Parent.console).new(self, properties), properties)
 end
 
 function Tab:CreateStat(properties)
-    return self:_register(require(script.Parent.stat).new(self, properties))
+    return self:_register(require(script.Parent.stat).new(self, properties), properties)
 end
 
 -- Slider
 function Tab:CreateSlider(properties)
-    return self:_register(require(script.Parent.slider).new(self, properties), "slider")
+    return self:_register(require(script.Parent.slider).new(self, properties), properties, "slider")
 end
 
 -- Dropdown
 function Tab:CreateDropdown(properties)
-    return self:_register(require(script.Parent.dropdown).new(self, properties), "dropdown")
+    return self:_register(require(script.Parent.dropdown).new(self, properties), properties, "dropdown")
 end
 
 -- Input
 function Tab:CreateInput(properties)
-    return self:_register(require(script.Parent.input).new(self, properties), "input")
+    return self:_register(require(script.Parent.input).new(self, properties), properties, "input")
 end
 
 -- Keybind
 function Tab:CreateKeybind(properties)
-    return self:_register(require(script.Parent.keybind).new(self, properties), "keybind")
+    return self:_register(require(script.Parent.keybind).new(self, properties), properties, "keybind")
 end
 
 -- Color picker
 function Tab:CreateColorPicker(properties)
-    return self:_register(require(script.Parent.colorpicker).new(self, properties), "colorpicker")
+    return self:_register(require(script.Parent.colorpicker).new(self, properties), properties, "colorpicker")
 end
 
 -- Group (layout container). A row that wraps by default; pass direction="column" for a
 -- column. Nest a row of columns for a grid. Add elements via group:CreateX.
 function Tab:CreateGroup(properties)
-    return self:_register(require(script.Parent.group).new(self, properties))
+    return self:_register(require(script.Parent.group).new(self, properties), properties)
+end
+
+function Tab:CreateCustom(properties)
+    return self:_register(require(script.Parent.custom).new(self, properties), properties)
 end
 
 function Tab:_moveElement(element, targetIndex)
+    if self.window._searching then
+        search.close(self.window)
+    end
     local idx = table.find(self.elements, element)
     if not idx then
         return
@@ -337,6 +310,7 @@ function Tab:_moveElement(element, targetIndex)
     for i, el in self.elements do
         assignOrder(el, i * 10)
     end
+    self:_refreshVisibility()
 end
 
 function Tab:Remove()
@@ -366,7 +340,7 @@ function Tab:Remove()
 
     -- Tear every element down (flags + connections) so nothing points at, or fires on, what
     -- we're about to destroy. Groups nest, so walk their children too.
-    teardownElements(window, self.elements)
+    lifecycle.teardown(window, self.elements)
 
     -- Tear down the UI; nil the refs so _applyVisual (which guards on self.topbarItem)
     -- no-ops instead of touching a destroyed instance.

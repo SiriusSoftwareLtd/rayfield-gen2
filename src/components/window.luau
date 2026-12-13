@@ -1951,6 +1951,9 @@ function Window:_setElementLocked(element, locked, reason)
         return
     end
     element.locked = locked
+    if locked and element.recording then
+        element:_stopRecording()
+    end
 
     if not element.lockScrim then
         self:_buildLockScrim(element)
@@ -3109,6 +3112,10 @@ end
 
 function Window:Unload()
     self.unloaded = true
+    local lifecycle = require(script.Parent.element)
+    for _, tab in self.tabs do
+        lifecycle.teardown(self, tab.elements)
+    end
     if self._sia then
         self._sia:window("close")
     end
