@@ -139,15 +139,17 @@ function image.assign(instance: Instance, property: string, value: unknown)
     if pending then
         pending[property] = nil
     end
-    local provider, file = named(value)
-    if provider then
-        -- A pending numeric icon must never overwrite a named replacement.
+    -- A late download must never replace a newer assignment, including a cleared icon.
+    if not settled then
         for _, waiting in image.pending do
             local properties = waiting[instance]
             if properties then
                 properties[property] = nil
             end
         end
+    end
+    local provider, file = named(value)
+    if provider then
         target[property] = ""
         if not file or type(getfenv().getcustomasset) ~= "function" then
             return

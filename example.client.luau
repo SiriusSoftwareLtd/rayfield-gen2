@@ -30,7 +30,7 @@ local window = Rayfield:CreateWindow({
     -- Uptime monitoring: pings your Sentivel heartbeat while the window is open. Skipped in Studio.
     -- See https://docs.sirius.menu/rayfield-gen2/heartbeat
     -- heartbeat = "https://www.sentivel.com/api/heartbeat/<your token>",
-    subtitle = "1.3.0 preview",
+    subtitle = "Gen2",
     translations = translations,
     sidebarLayout = true, -- flip this for tabs across the top instead of down the left
     configuration = {

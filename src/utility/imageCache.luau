@@ -61,7 +61,8 @@ local function cacheFile(filePath: string, url: string): string?
     if not filesystem.isfile(filePath) then
         pcall(filesystem.ensureFolder, cacheRoot)
         pcall(filesystem.ensureFolder, cacheFolder)
-        local body = assetResolver:getAssetContentFromUrl(url, filePath, false)
+        -- A rejected response may still be in the resolver cache. Retry from the source.
+        local body = assetResolver:getAssetContentFromUrl(url, filePath, true)
         -- never write a non-png body (error page, redirect html) to disk; a poisoned
         -- cache file would shadow the real asset on every later session
         if not body or string.sub(body, 1, 8) ~= pngMagic then

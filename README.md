@@ -24,9 +24,9 @@ tab:CreateToggle({
 
 Use [stable](https://docs.sirius.menu/rayfield-gen2/getting-started) for published scripts. [Preview](https://docs.sirius.menu/rayfield-gen2/preview) follows successful builds of `dev`. The first line of each bundle identifies its version and commit.
 
-## Named icons in 1.3
+## Named icons
 
-Named icons require a build containing [the 1.3 changes](https://github.com/SiriusSoftwareLtd/rayfield-gen2/pull/144), file access and `getcustomasset`. Use numeric IDs in Studio and on 1.2.
+Named icons require file access and `getcustomasset`. Use numeric IDs in Studio.
 
 ```lua
 window:CreateTab({ name = "Files", icon = "folder" })

@@ -32,6 +32,20 @@ return function()
             locale.setActive("en")
         end)
 
+        it("keeps lock reasons and edited descriptions current across locale changes", function()
+            local w = makeWindow()
+            w:RegisterTranslations({ ["zz-test"] = { Wait = "Attendre", Revised = "Modifié" } })
+            local tab = w:CreateTab({ name = "General" })
+            local button = tab:CreateButton({ name = "Start", description = "Original", locked = "Wait" })
+            button:SetDescription("Revised")
+            w:SetLocale("zz-test")
+            expect(button.descriptor.titleLabel.Text).to.equal("Attendre")
+            button:Unlock()
+            expect(button.descriptor.titleLabel.Text).to.equal("Modifié")
+            w:SetLocale("en")
+            expect(button.descriptor.titleLabel.Text).to.equal("Revised")
+        end)
+
         it("constructs tabs, tags, flags, and common controls", function()
             local clicked = 0
             local toggleValue = nil
@@ -987,6 +1001,27 @@ return function()
                 return false
             end
 
+            it("handles a custom callback error without a stroke or title", function()
+                local w = makeWindow()
+                local tab = w:CreateTab({ name = "Main" })
+                local color = Color3.fromRGB(20, 30, 40)
+                local custom = tab:CreateCustom({
+                    name = "Custom failure",
+                    value = false,
+                    render = function(frame)
+                        frame.BackgroundColor3 = color
+                    end,
+                    callback = function()
+                        error("boom")
+                    end,
+                })
+
+                custom:Set(true)
+                expect(custom._errored).to.equal(false)
+                expect(sawWarning("Custom failure")).to.equal(true)
+                expect(custom.main.BackgroundColor3).to.equal(color)
+            end)
+
             it("keeps a toggle working after its callback throws", function()
                 local w = makeWindow()
                 local tab = w:CreateTab({ name = "Main" })
@@ -1439,6 +1474,24 @@ return function()
             w:Load("Quiet")
             expect(volume.value).to.equal("80")
             expect(music.value).to.equal(false)
+        end)
+
+        it("does not save a partial reset when a callback changes an earlier control", function()
+            local w = newWindow(false)
+            local tab = w:CreateTab({ name = "General" })
+            local first = tab:CreateToggle({ name = "First" })
+            local second = tab:CreateToggle({
+                name = "Second",
+                callback = function()
+                    first:Set(true)
+                end,
+            })
+            second:Set(true, true)
+            table.clear(files)
+            local ok, reason = w:ResetDefaults()
+            expect(ok).to.equal(false)
+            expect(reason).to.equal("control")
+            expect(next(files)).to.equal(nil)
         end)
 
         it("reports reset failures and releases the loading guard", function()

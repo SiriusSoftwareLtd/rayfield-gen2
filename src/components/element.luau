@@ -144,7 +144,6 @@ local function setDescription(self, text)
         if self.descriptor then
             w:DestroySubtree(self.descriptor.main)
             self.descriptor = nil
-            self._descriptionBefore = nil
         end
         return
     end
@@ -155,12 +154,11 @@ local function setDescription(self, text)
         self.descriptor.main.Visible = self.main.Visible
         self.descriptor.titleLabel.TextTransparency = if w.hidden then 1 else 0.7
     end
-    local label = self.descriptor.titleLabel
     self.descriptor.description = text
-    w:_bindLocale(label, "Text", text)
     if self.locked then
-        self._descriptionBefore = label.Text
         w:_setElementLocked(self, true, self._lockReason or "This element is locked.")
+    else
+        w:_bindLocale(self.descriptor.titleLabel, "Text", text)
     end
 end
 

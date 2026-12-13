@@ -125,6 +125,10 @@ return function()
             end
             expect(image.resolve("card")).to.equal("")
             expect(calls).to.equal(0)
+            resolver.getAssetContentFromUrl = function(_, _, _, forced)
+                return if forced then "\137PNG\r\n\26\nimage" else "bad"
+            end
+            expect(image.resolve("card"):sub(1, 9)).to.equal("custom://")
             expect(image.resolve("unknown:card")).to.equal("")
         end)
     end)

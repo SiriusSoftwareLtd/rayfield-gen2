@@ -2091,15 +2091,8 @@ function Window:_setElementLocked(element, locked, reason)
         return
     end
 
-    if locked then
-        -- `or`, not plain assignment: re-locking with a new reason must not remember the old
-        -- reason as though it were the element's own description
-        element._descriptionBefore = element._descriptionBefore or descriptor.titleLabel.Text
-        descriptor.titleLabel.Text = locale.resolve(reason or "This element is locked.")
-    elseif element._descriptionBefore then
-        descriptor.titleLabel.Text = element._descriptionBefore
-        element._descriptionBefore = nil
-    end
+    local source = if locked then reason or "This element is locked." else descriptor.description
+    self:_bindLocale(descriptor.titleLabel, "Text", source)
 
     variables.tweenService
         :Create(descriptor.titleLabel, info, {
@@ -2587,9 +2580,7 @@ local function restoreDefault(control)
         control:SetCollapsed(control._defaultCollapsed)
     elseif not valueEvents.isDefault(control) then
         control:Reset()
-        return valueEvents.isDefault(control)
     end
-    return true
 end
 
 function Window:ResetDefaults()
@@ -2607,13 +2598,25 @@ function Window:ResetDefaults()
     self._loading = true
     for _, control in controls do
         if not control._destroyed then
-            local ok, restored = pcall(restoreDefault, control)
-            if not ok or not restored then
+            local ok = pcall(restoreDefault, control)
+            if not ok then
                 complete = false
             end
         end
     end
     self._loading = false
+    -- A later callback can change a control that was already reset.
+    for _, control in controls do
+        if not control._destroyed then
+            local restored = if control.collapsible
+                then control.collapsed == control._defaultCollapsed
+                else valueEvents.isDefault(control)
+            if not restored then
+                complete = false
+                break
+            end
+        end
+    end
     if not complete or self.unloaded then
         return false, "control"
     end
@@ -2966,9 +2969,12 @@ function Window:_runGuarded(element, fn, ...)
         element._errored = true
 
         local flashFrame = element.flashTarget or element.main
+        local previousColor = flashFrame.BackgroundColor3
         local quickOut = TweenInfo.new(0.25, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
         variables.tweenService:Create(flashFrame, quickOut, { BackgroundColor3 = self.theme.ErrorColor }):Play()
-        variables.tweenService:Create(element.stroke, quickOut, { Color = self.theme.ErrorStrokeColor }):Play()
+        if element.stroke then
+            variables.tweenService:Create(element.stroke, quickOut, { Color = self.theme.ErrorStrokeColor }):Play()
+        end
         -- minimal elements build without a label, and the flash must survive that
         if element.title then
             element.title.Text = locale.resolve("Error, log recorded in console.")
@@ -2985,19 +2991,19 @@ function Window:_runGuarded(element, fn, ...)
             element.title.Text = locale.resolve(element.name)
         end
         variables.tweenService
-            :Create(
-                flashFrame,
-                TweenInfo.new(0.4, Enum.EasingStyle.Quint, Enum.EasingDirection.In),
-                { BackgroundColor3 = Color3.fromRGB(255, 255, 255) }
-            )
+            :Create(flashFrame, TweenInfo.new(0.4, Enum.EasingStyle.Quint, Enum.EasingDirection.In), {
+                BackgroundColor3 = if element.__type == "Custom" then previousColor else Color3.fromRGB(255, 255, 255),
+            })
             :Play()
-        variables.tweenService
-            :Create(
-                element.stroke,
-                TweenInfo.new(0.6, Enum.EasingStyle.Quint, Enum.EasingDirection.Out),
-                { Color = self.theme.ElementStroke }
-            )
-            :Play()
+        if element.stroke then
+            variables.tweenService
+                :Create(
+                    element.stroke,
+                    TweenInfo.new(0.6, Enum.EasingStyle.Quint, Enum.EasingDirection.Out),
+                    { Color = self.theme.ElementStroke }
+                )
+                :Play()
+        end
         element._errored = false
     end)
 end

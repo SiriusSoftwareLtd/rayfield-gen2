@@ -22,6 +22,27 @@ return function()
             helpers.services.GuiService._setGuiInset(Vector2.zero)
         end)
 
+        it("moves the window with the finger that grabbed its handle", function()
+            window.settings.reducedMotion = true
+            window.settings.keepOnScreen = false
+            window:Show()
+            local first, second = touch(150, 225), touch(200, 250)
+            window.drag.dragInteract.InputBegan:Fire(first)
+            frame:Fire(1 / 60)
+            local start = window.main.Position
+            window.drag.dragInteract.InputBegan:Fire(second)
+            input.InputEnded:Fire(second)
+            input.InputEnded:Fire({ UserInputType = Enum.UserInputType.MouseButton1 })
+            first.Position = Vector3.new(250, 275, 0)
+            frame:Fire(1 / 60)
+            expect(window.main.Position.X.Offset).to.equal(start.X.Offset + 100)
+            expect(window.main.Position.Y.Offset).to.equal(start.Y.Offset + 50)
+            input.InputEnded:Fire(first)
+            first.Position = Vector3.zero
+            frame:Fire(1 / 60)
+            expect(window.main.Position.X.Offset).to.equal(start.X.Offset + 100)
+        end)
+
         it("stops tracking the mouse when the picker misses a release", function()
             local picker = tab:CreateColorPicker({ name = "Accent", forgetState = true })
             picker:_open()
