@@ -58,6 +58,11 @@ function valueEvents.observe(element, callback)
     return connect(state and state.observers, callback)
 end
 
+function valueEvents.isDefault(element)
+    local state = element._valueEvents
+    return state and state.defaultAlpha == element.alpha and same(state.default, element._desiredValue or element.value)
+end
+
 local function reset(element, silent)
     local state = element._valueEvents
     if not state then

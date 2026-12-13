@@ -125,11 +125,12 @@ local function setIcon(self, icon)
 end
 
 local function setDescription(self, text)
-    if self.tab.compact then
-        return
-    end
     self.description = text
     local w = self.window
+    search.refresh(w)
+    if self.tab.compact or self.minimal then
+        return
+    end
     if not text or text == "" then
         if self.descriptor then
             w:DestroySubtree(self.descriptor.main)
@@ -230,9 +231,10 @@ end
 
 function element.attach(control, props)
     props = if type(props) == "table" then props else {}
+    control.aliases = props.aliases or props.Aliases
     control.Destroy = destroy
     control.SetVisible = setVisible
-    if control.title then
+    if control.title or control.__type == "Slider" then
         control.SetName = setName
         control.SetIcon = setIcon
     end

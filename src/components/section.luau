@@ -42,6 +42,7 @@ function Section.new(tab, properties)
     if self.collapsible then
         self.main.Text = ""
         self.main.AutoButtonColor = false
+        self._defaultCollapsed = self.collapsed
         self.value = self.collapsed
         self.forgetState = properties.forgetState or properties.ForgetState or tab.forgetState
         self.flag = properties.flag or properties.Flag or ("section_" .. flagNames.deriveFlagFromName(self.name))

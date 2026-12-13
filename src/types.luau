@@ -64,6 +64,7 @@ export type Condition = Source | { source: Source, test: (value: any) -> boolean
 
 export type SectionProps = {
     visibleWhen: Condition?,
+    aliases: { string }?,
     collapsible: boolean?,
     collapsed: boolean?,
     flag: string?,
@@ -74,6 +75,7 @@ export type SectionProps = {
 
 export type TextProps = {
     visibleWhen: Condition?,
+    aliases: { string }?,
     name: string?, -- the title above the body; either half can be left out
     text: string?, -- the body
     icon: (string | number)?,
@@ -81,6 +83,7 @@ export type TextProps = {
 
 export type DividerProps = {
     visibleWhen: Condition?,
+    aliases: { string }?,
     text: string?, -- an optional word in the middle of the rule
     spacing: number?, -- room above and below, in pixels
     line: boolean?, -- false draws no rule, leaving only the room
@@ -88,11 +91,13 @@ export type DividerProps = {
 
 export type GroupProps = {
     visibleWhen: Condition?,
+    aliases: { string }?,
     direction: string?, -- "row" | "column" (default row); "horizontal"/"vertical" also work
 }
 
 export type ButtonProps = {
     visibleWhen: Condition?,
+    aliases: { string }?,
     enabledWhen: Condition?,
     name: string?,
     description: string?,
@@ -102,6 +107,7 @@ export type ButtonProps = {
 
 export type ToggleProps = {
     visibleWhen: Condition?,
+    aliases: { string }?,
     enabledWhen: Condition?,
     name: string?,
     description: string?,
@@ -114,6 +120,7 @@ export type ToggleProps = {
 
 export type SliderProps = {
     visibleWhen: Condition?,
+    aliases: { string }?,
     enabledWhen: Condition?,
     name: string?,
     description: string?,
@@ -131,6 +138,7 @@ export type SliderProps = {
 
 export type DropdownProps = {
     visibleWhen: Condition?,
+    aliases: { string }?,
     enabledWhen: Condition?,
     name: string?,
     description: string?,
@@ -146,6 +154,7 @@ export type DropdownProps = {
 
 export type InputProps = {
     visibleWhen: Condition?,
+    aliases: { string }?,
     enabledWhen: Condition?,
     name: string?,
     description: string?,
@@ -166,6 +175,7 @@ export type InputProps = {
 
 export type KeybindProps = {
     visibleWhen: Condition?,
+    aliases: { string }?,
     enabledWhen: Condition?,
     name: string?,
     description: string?,
@@ -182,6 +192,7 @@ export type KeybindProps = {
 
 export type ColorPickerProps = {
     visibleWhen: Condition?,
+    aliases: { string }?,
     enabledWhen: Condition?,
     name: string?,
     description: string?,
@@ -195,6 +206,7 @@ export type ColorPickerProps = {
 
 export type StatProps = {
     visibleWhen: Condition?,
+    aliases: { string }?,
     name: string?,
     description: string?,
     icon: (string | number)?,
@@ -210,6 +222,7 @@ export type StatProps = {
 
 export type ProgressProps = {
     visibleWhen: Condition?,
+    aliases: { string }?,
     name: string?,
     description: string?,
     icon: (string | number)?,
@@ -224,6 +237,7 @@ export type ProgressProps = {
 
 export type ConsoleProps = {
     visibleWhen: Condition?,
+    aliases: { string }?,
     name: string?,
     description: string?,
     text: string?, -- the body
@@ -435,6 +449,7 @@ export type Custom = Moveable & Lockable & Observable<CustomValue> & {
 }
 export type CustomProps = {
     visibleWhen: Condition?,
+    aliases: { string }?,
     enabledWhen: Condition?,
     name: string?,
     height: number?,
@@ -490,6 +505,7 @@ export type Window = {
     RegisterTranslations: (self: Window, translations: Translations) -> (),
     Save: (self: Window, name: string?) -> boolean,
     Load: (self: Window, name: string?) -> boolean,
+    ResetDefaults: (self: Window) -> (boolean, string?),
     ListConfigs: (self: Window) -> { string },
     DeleteConfig: (self: Window, name: string) -> boolean,
     GetPath: (self: Window) -> (string, string),

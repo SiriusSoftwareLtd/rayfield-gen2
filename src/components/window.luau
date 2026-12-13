@@ -10,6 +10,8 @@ local utility = script.Parent.Parent.utility
 local image = require(utility.image)
 local functions = require(utility.functions)
 local persistence = require(utility.persistence)
+local path = require(utility.path)
+local valueEvents = require(utility.valueEvents)
 local constants = require(utility.constants)
 local locale = require(utility.locale)
 local log = require(utility.log)
@@ -1844,18 +1846,41 @@ function Window:_buildSettingsUI()
                     self:Toast({ title = locale.resolve("Name your configuration first") })
                     return
                 end
-                if self:Save(name) then
-                    nameInput:Set("")
-                    selected = name
-                    refreshConfigs()
-                    self:Toast({
-                        title = locale.resolve("Saved configuration"),
-                        subtitle = name,
-                        icon = constants.icons.config,
-                    })
-                else
-                    self:Toast({ title = locale.resolve("Couldn't save configuration"), subtitle = name })
+                name = path.sanitizeFile(name)
+                if name == "" then
+                    self:Toast({ title = locale.resolve("Invalid configuration name") })
+                    return
                 end
+                local function save()
+                    if self.unloaded then
+                        return
+                    end
+                    if self:Save(name) then
+                        nameInput:Set("")
+                        selected = name
+                        refreshConfigs()
+                        self:Toast({
+                            title = locale.resolve("Saved configuration"),
+                            subtitle = name,
+                            icon = constants.icons.config,
+                        })
+                    else
+                        self:Toast({ title = locale.resolve("Couldn't save configuration"), subtitle = name })
+                    end
+                end
+                if persistence.exists(self, name) == false then
+                    save()
+                    return
+                end
+                self:Popup({
+                    title = "Overwrite configuration",
+                    subtitle = name,
+                    content = "Saving replaces the values in this configuration.",
+                    options = {
+                        { text = "Cancel" },
+                        { text = "Overwrite", style = "danger", callback = save },
+                    },
+                })
             end,
         })
 
@@ -1897,6 +1922,37 @@ function Window:_buildSettingsUI()
             end,
         })
     end
+
+    self.rfSettings:CreateButton({
+        name = "Reset to defaults",
+        callback = function()
+            self:Popup({
+                title = "Reset to defaults",
+                content = if self.configuration.autoSave
+                    then "This resets the script’s controls and saves the new values in your default configuration."
+                    else "This resets the script’s controls to their original values.",
+                options = {
+                    { text = "Cancel" },
+                    {
+                        text = "Reset controls",
+                        style = "danger",
+                        callback = function()
+                            local ok, failure = self:ResetDefaults()
+                            if not ok and not self.unloaded then
+                                self:Toast({
+                                    title = locale.resolve(
+                                        if failure == "save"
+                                            then "Couldn't save the default configuration"
+                                            else "Some controls couldn't be reset"
+                                    ),
+                                })
+                            end
+                        end,
+                    },
+                },
+            })
+        end,
+    })
 end
 
 -- The line under the player's name in the sidebar's profile block ("Premium", a rank, a tier).
@@ -2430,6 +2486,59 @@ function Window:_applyNamedConfig(name)
     return true
 end
 
+-- Capture the current controls first. A change callback can remove a sibling or
+-- create new elements. Never reset the library's own preferences or presets.
+local function collectDefaults(host, controls)
+    for _, control in host.elements do
+        if control.__type == "Group" then
+            collectDefaults(control, controls)
+        elseif control._valueEvents or control.collapsible then
+            table.insert(controls, control)
+        end
+    end
+end
+
+local function restoreDefault(control)
+    if control.collapsible then
+        control:SetCollapsed(control._defaultCollapsed)
+    elseif not valueEvents.isDefault(control) then
+        control:Reset()
+        return valueEvents.isDefault(control)
+    end
+    return true
+end
+
+function Window:ResetDefaults()
+    if self.unloaded or self._loading then
+        return false, "busy"
+    end
+    local controls = {}
+    for _, tab in self.tabs do
+        if tab ~= self.rfSettings then
+            collectDefaults(tab, controls)
+        end
+    end
+
+    local complete = true
+    self._loading = true
+    for _, control in controls do
+        if not control._destroyed then
+            local ok, restored = pcall(restoreDefault, control)
+            if not ok or not restored then
+                complete = false
+            end
+        end
+    end
+    self._loading = false
+    if not complete or self.unloaded then
+        return false, "control"
+    end
+    if self.configuration.autoSave and not self:Save() then
+        return false, "save"
+    end
+    return true, nil
+end
+
 function Window:ListConfigs()
     return persistence.list(self)
 end
@@ -2599,6 +2708,7 @@ function Window:SetLocale(localeId)
             instance[property] = locale.resolve(source)
         end
     end
+    search.refresh(self)
 end
 
 -- Swap the dev translation hook (source, localeId) -> string?. Follow with SetLocale (or pass the

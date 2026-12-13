@@ -1323,6 +1323,145 @@ return function()
             return variables.httpService:JSONDecode(files[fullPath])
         end
 
+        local function findControl(host, name)
+            for _, control in host.elements do
+                if control.name == name then
+                    return control
+                end
+                if control.__type == "Group" then
+                    local found = findControl(control, name)
+                    if found then
+                        return found
+                    end
+                end
+            end
+            return nil
+        end
+
+        local function openConfirmation(w, name)
+            local dialog
+            local original = w.Popup
+            w.Popup = function(self, props)
+                dialog = original(self, props)
+                return dialog
+            end
+            findControl(w.rfSettings, name).callback()
+            w.Popup = original
+            return dialog
+        end
+
+        local function choose(dialog, name)
+            for _, label in dialog.screenGui:GetDescendants() do
+                if label.ClassName == "TextLabel" and label.Text == name then
+                    for _, button in label.Parent:GetChildren() do
+                        if button.ClassName == "TextButton" then
+                            button.MouseButton1Click:Fire()
+                            return
+                        end
+                    end
+                end
+            end
+            error("Missing dialog action " .. name)
+        end
+
+        it("confirms overwriting a saved name, including sanitized collisions", function()
+            local w = newWindow(false)
+            local toggle = w:CreateTab({ name = "General" }):CreateToggle({ name = "Effects" })
+            local name = findControl(w.rfSettings, "Configuration Name")
+            name:Set("Quiet")
+            expect(openConfirmation(w, "Save")).to.equal(nil)
+            toggle:Set(true)
+            local dialog = openConfirmation(w, "Save")
+            expect(dialog.subtitle).to.equal("Quiet")
+            choose(dialog, "Cancel")
+            expect(w:Load("Quiet")).to.equal(true)
+            expect(toggle.value).to.equal(false)
+            toggle:Set(true)
+            name:Set("Qu:iet")
+            dialog = openConfirmation(w, "Save")
+            expect(dialog.subtitle).to.equal("Quiet")
+            name:Set("Other")
+            choose(dialog, "Overwrite")
+            toggle:Set(false)
+            w:Load("Quiet")
+            expect(toggle.value).to.equal(true)
+            expect(w:Load("Other")).to.equal(false)
+        end)
+
+        it("checks for an interrupted save and asks before replacing it", function()
+            local w = newWindow(false)
+            local _, fullPath = w:GetPath()
+            files[fullPath .. ".saving"] = "{}"
+            findControl(w.rfSettings, "Configuration Name"):Set("FarmSave")
+            local dialog = openConfirmation(w, "Save")
+            choose(dialog, "Cancel")
+            expect(files[fullPath .. ".saving"]).to.equal("{}")
+            expect(files[fullPath]).to.equal(nil)
+        end)
+
+        it("resets nested controls in one default save and preserves presets and preferences", function()
+            local w = newWindow(false)
+            local tab = w:CreateTab({ name = "General" })
+            local section = tab:CreateSection({ name = "Audio", collapsible = true })
+            local group = tab:CreateGroup()
+            local music = group:CreateToggle({ name = "Music", value = true })
+            local volume = tab:CreateInput({ name = "Volume", value = "40", min = 0, max = 100, visibleWhen = music })
+            local calls = 0
+            tab:CreateToggle({
+                name = "Untouched",
+                callback = function()
+                    calls += 1
+                end,
+            })
+            local pref = findControl(w.rfSettings, "Keep window on screen")
+            pref:Set(false, true)
+            volume:Set(80)
+            music:Set(false)
+            section:Collapse()
+            w:Save("Quiet")
+            local saves = 0
+            local save = w.Save
+            w.Save = function(self, name)
+                saves += 1
+                return save(self, name)
+            end
+            choose(openConfirmation(w, "Reset to defaults"), "Cancel")
+            expect(saves).to.equal(0)
+            expect(volume.value).to.equal("80")
+            choose(openConfirmation(w, "Reset to defaults"), "Reset controls")
+            expect(saves).to.equal(1)
+            expect(decodeConfig(w).Volume).to.equal("40")
+            expect(volume.main.Visible).to.equal(true)
+            expect(music.value).to.equal(true)
+            expect(section:IsCollapsed()).to.equal(false)
+            expect(pref.value).to.equal(false)
+            expect(calls).to.equal(0)
+            w:Load("Quiet")
+            expect(volume.value).to.equal("80")
+            expect(music.value).to.equal(false)
+        end)
+
+        it("reports reset failures and releases the loading guard", function()
+            local w = newWindow(false)
+            local tab = w:CreateTab({ name = "General" })
+            local toggle = tab:CreateToggle({ name = "Audio" })
+            toggle:Set(true, true)
+            w.Save = function()
+                return false
+            end
+            local ok, reason = w:ResetDefaults()
+            expect(ok).to.equal(false)
+            expect(reason).to.equal("save")
+            toggle:Set(true, true)
+            toggle.Reset = function()
+                error("failed control")
+            end
+            ok, reason = w:ResetDefaults()
+            expect(ok).to.equal(false)
+            expect(reason).to.equal("control")
+            expect(w._loading).to.equal(false)
+        end)
+
         it("autosaves a change and autoLoads it into a fresh window with an explicit flag", function()
             -- session 1: the player flips a toggle, autosave writes the file
             local w1 = newWindow(false)

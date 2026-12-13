@@ -84,6 +84,7 @@ home:CreateToggle({
 
 home:CreateSlider({
     name = "Field of View",
+    aliases = { "FOV", "Camera zoom" },
     range = { 70, 120 },
     increment = 1,
     value = 90,
