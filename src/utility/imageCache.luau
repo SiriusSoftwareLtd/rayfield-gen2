@@ -75,6 +75,90 @@ local function cacheFile(filePath: string, url: string): string?
     return if ok and type(uri) == "string" then uri else nil
 end
 
+-- The catalogue and the PNGs are pinned together. A new revision gets its own
+-- cache namespace, so an older index can never select files from a newer pack.
+local revision = "36050844b99dc1a05cb788685dd700d3c771385e"
+local base = "https://raw.githubusercontent.com/SiriusSoftwareLtd/rayfield-gen2/" .. revision .. "/"
+local prefix = "icons-" .. revision:sub(1, 10) .. "-"
+local catalog = require(script.Parent.iconCatalog)
+local pending: { [string]: { thread } } = {}
+local ready: { [string]: string } = {}
+
+-- Share the whole operation, including the disk write and getcustomasset call.
+local function once(key: string, resolve: () -> string?): string?
+    if ready[key] then
+        return ready[key]
+    end
+    local waiting = pending[key]
+    if waiting then
+        table.insert(waiting, coroutine.running())
+        return coroutine.yield()
+    end
+    local queue: { thread } = {}
+    pending[key] = queue
+    local ok, result = pcall(resolve)
+    local value = if ok and type(result) == "string" and result ~= "" then result else nil
+    if value then
+        ready[key] = value
+    end
+    pending[key] = nil
+    for _, caller in queue do
+        coroutine.resume(caller, value)
+    end
+    return value
+end
+
+local function validIndex(body: unknown, initial: string): boolean
+    if type(body) ~= "string" or #body > 200000 then
+        return false
+    end
+    local _, offset, size = body:find("^RF2 " .. initial .. " (%d+)\n")
+    return offset ~= nil and size ~= nil and tonumber(size) == #body - offset and body:sub(-1) == "\n"
+end
+
+local function loadIndex(initial: string): string?
+    if not initial:match("^[a-z123]$") then
+        return nil
+    end
+    return once("index:" .. initial, function()
+        local file = path.join(cacheFolder, prefix .. initial .. ".txt")
+        if filesystem.isfile(file) then
+            local ok, data = pcall(filesystem.readfile, file)
+            if ok and validIndex(data, initial) then
+                return data
+            end
+        end
+        local data = assetResolver:getAssetContentFromUrl(base .. "index/" .. initial .. ".txt", nil, false)
+        if not data or not validIndex(data, initial) then
+            return nil
+        end
+        pcall(filesystem.ensureFolder, cacheRoot)
+        pcall(filesystem.ensureFolder, cacheFolder)
+        pcall(filesystem.writefile, file, data)
+        return data
+    end)
+end
+
+function imageCache.provider(provider: string, name: string): string?
+    if type(getfenv().getcustomasset) ~= "function" or typeof(filesystem.isfile) ~= "function" then
+        return nil
+    end
+    return once("query:" .. provider .. ":" .. name, function()
+        local found = catalog.find(provider, name, loadIndex)
+        if not found then
+            return nil
+        end
+        local pack, icon = found:match("^([a-z]+)/([a-z0-9%-]+)$")
+        if not pack or not icon then
+            return nil
+        end
+        local file = path.join(cacheFolder, prefix .. pack .. "-" .. icon .. ".png")
+        return once(file, function()
+            return cacheFile(file, base .. "assets/" .. pack .. "/" .. icon:sub(1, 1) .. "/i-" .. icon .. ".png")
+        end)
+    end)
+end
+
 -- Both hosted and local named icons require getcustomasset in every mode.
 local namedUris: { [string]: string } = {}
 function imageCache.named(file: string, builtin: boolean): string?

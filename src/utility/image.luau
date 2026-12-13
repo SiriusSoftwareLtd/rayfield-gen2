@@ -12,6 +12,7 @@ type AvatarCallback = imageCache.AvatarCallback
 type PreloadCallback = imageCache.PreloadCallback
 
 local constants = require(script.Parent.constants)
+local catalog = require(script.Parent.iconCatalog)
 local image = {}
 
 type Pack = { [string]: string }
@@ -21,9 +22,13 @@ for name, id in constants.icons do
 end
 local packs: { [string]: Pack } = { rayfield = builtins }
 
--- Third-party packs use local PNGs. Only the built-in manifest starts a download.
+-- Registered providers use local PNGs and never replace a built-in pack.
 function image.registerIcons(provider: string, icons: Pack)
-    assert(provider:match("^[%w_%-]+$") and provider ~= "rayfield", "Invalid or reserved icon provider")
+    provider = provider:lower()
+    assert(
+        provider:match("^[%w_%-]+$") and provider ~= "rayfield" and not catalog.isProvider(provider),
+        "Invalid or reserved icon provider"
+    )
     local pack: Pack = {}
     for name, value in icons do
         assert(type(name) == "string" and name:match("^[%w_%-]+$"), "Invalid icon name")
@@ -37,14 +42,32 @@ function image.registerIcons(provider: string, icons: Pack)
 end
 
 local function named(value: unknown): (string?, string?)
-    if type(value) == "string" then
-        local provider, name = value:match("^([%w_%-]+):([%w_%-]+)$")
-        if provider and name then
-            local pack = packs[provider]
-            return provider, if pack then pack[name] else nil
-        end
+    if type(value) ~= "string" or #value > 120 or value == "" then
+        return nil, nil
     end
-    return nil, nil
+    local provider, name = value:match("^%s*([%w_%-]+):%s*([%w_%- ]+)%s*$")
+    if provider and name then
+        provider = provider:lower()
+        local pack = packs[provider]
+        if pack then
+            return provider, pack[name]
+        end
+        if not catalog.isProvider(provider) then
+            return provider, nil
+        end
+    elseif value:match("^[%w_%- ]+$") and not tonumber(value) then
+        provider, name = "", value
+    else
+        return nil, nil
+    end
+    return provider, catalog.normalize(name :: string)
+end
+
+local function resolveNamed(provider: string, file: string): string?
+    if provider == "" or catalog.isProvider(provider) then
+        return imageCache.provider(provider, file)
+    end
+    return imageCache.named(file, provider == "rayfield")
 end
 
 type Requests = { [string]: string }
@@ -133,7 +156,7 @@ function image.assign(instance: Instance, property: string, value: unknown)
         requests[instance] = active
         active[property] = value :: string
         task.spawn(function()
-            local uri = imageCache.named(file, provider == "rayfield")
+            local uri = resolveNamed(provider, file)
             if active[property] == value then
                 active[property] = nil
                 if uri then
@@ -190,7 +213,7 @@ function image.resolve(value: unknown): string
         if not file then
             return ""
         end
-        return imageCache.named(file, provider == "rayfield") or ""
+        return resolveNamed(provider, file) or ""
     end
     if value == nil or value == 0 or value == "" then
         return ""
