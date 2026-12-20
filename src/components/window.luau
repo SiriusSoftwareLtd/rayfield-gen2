@@ -20,6 +20,7 @@ local windowSizing = require(utility.windowSizing)
 local layouts = require(utility.layouts)
 local chrome = require(script.Parent.chrome)
 local search = require(script.Parent.search)
+local scriptSearch = require(script.Parent.scriptSearch)
 local sidebar = require(script.Parent.sidebar)
 
 -- Variables
@@ -716,6 +717,7 @@ function Window.new(properties)
     hapticEngine.setContainer(self.screenGui) -- effects live with the interface, not the workspace
     hapticEngine.setEnabled(self.settings.haptics) -- honour a saved off before any interaction
     self:_siaStart(properties)
+    scriptSearch.start(self, properties)
     chrome.buildCollapsedFace(self)
     self:_bindKeybind()
     self:_bindMouseOverride()
@@ -1199,6 +1201,7 @@ function Window:Hide()
     if self._searching then
         search.close(self, { showTabs = false, jumpTo = self.selectedTab and self.selectedTab.tabPage })
     end
+    scriptSearch.close(self)
 
     -- a keybind left recording would capture the next keypress against an invisible UI and
     -- eat the toggle key
@@ -1331,6 +1334,7 @@ function Window:ToggleMinimise()
     if self._searching then
         search.close(self, { showTabs = true })
     end
+    scriptSearch.close(self)
 
     self.animating = true
 
@@ -3323,6 +3327,7 @@ function Window:Unload()
     if self._sia then
         self._sia:window("close")
     end
+    scriptSearch.destroy(self)
     -- drop our effects and release the gui they hung on, but leave the enabled flag alone -
     -- another window may still be open and haptics arent ours to switch off for it
     hapticEngine.teardown()
