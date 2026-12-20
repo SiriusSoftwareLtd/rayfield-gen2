@@ -19,17 +19,22 @@ local variables = require(utility.variables)
 local network = require(utility.network)
 local constants = require(utility.constants)
 local action = require(script.Parent.action)
+local imageCache = require(utility.imageCache)
 
 local scriptSearch = {}
 
--- PLACEHOLDER: pin to the Rayfield commit that has scriptsearch.lua before this ships.
-local SCRIPTSEARCH_COMMIT = "<COMMIT>"
+-- The Rayfield commit that has scriptsearch.lua.
+local SCRIPTSEARCH_COMMIT = "93a15484026fa46151d5ad9003c734fcff9303f3"
 scriptSearch.URL = "https://raw.githubusercontent.com/SiriusSoftwareLtd/Rayfield/"
     .. SCRIPTSEARCH_COMMIT
     .. "/scriptsearch.lua"
 
 local CLIENT = "rayfield-gen2"
+-- Central Icons "IconScript" (outline), assets/IconScript.png at this commit. Until it's cached, or
+-- without getcustomasset, the action shows Lucide's scroll-text.
 local ICON = "lucide:scroll-text"
+local ICON_FILE = "IconScript.png"
+local ICON_COMMIT = "8aee5c32100be1f84021b89193e49250f25f9db4"
 local iconRest = 0.6
 
 -- ── Pure helpers (tested in tests/components/scriptSearch.spec.luau) ────────────────────────
@@ -161,6 +166,16 @@ function scriptSearch.attach(window, request)
     window.scriptsAction.isLit = function()
         local handle = window._scriptsHandle
         return handle ~= nil and handle:isOpen()
+    end
+    task.spawn(function()
+        local uri = imageCache.pinned(ICON_FILE, ICON_COMMIT)
+        local current = window.scriptsAction
+        if uri and current and not window.unloaded and current.iconLabel.Parent then
+            current.iconLabel.Image = uri
+        end
+    end)
+    if window._sia then
+        window._sia:track("roscripts_shown")
     end
     -- built after the window may already be up: the reveal that paints the others has passed
     if window:_settled() then

@@ -104,6 +104,46 @@ return function()
             expect(destroyed).to.equal(true)
         end)
 
+        it("reports roscripts_shown on attach and passes the popout's events to SIA", function()
+            local seen, made = {}, nil
+            scriptSearch.load = function()
+                return {
+                    new = function(opts)
+                        made = opts
+                        return {
+                            toggle = function() end,
+                            isOpen = function()
+                                return false
+                            end,
+                            close = function() end,
+                            destroy = function() end,
+                        }
+                    end,
+                }
+            end
+            window = Window.new({ name = "Main" })
+            window._sia = {
+                track = function(_, name)
+                    table.insert(seen, name)
+                end,
+            }
+            scriptSearch.attach(window, function() end)
+            expect(seen[1]).to.equal("roscripts_shown")
+            scriptSearch.toggle(window)
+            made.track("roscripts_open")
+            made.track("roscripts_search")
+            expect(table.concat(seen, ",")).to.equal("roscripts_shown,roscripts_open,roscripts_search")
+            window._sia = nil
+            made.track("roscripts_run") -- no SIA: nothing to throw
+        end)
+
+        it("keeps the Lucide icon when the Central icon can't be cached", function()
+            scriptSearch.load = load
+            window = Window.new({ name = "Main" })
+            scriptSearch.attach(window, function() end)
+            expect(window.scriptsAction.iconLabel.Image).to.be.ok()
+        end)
+
         it("makes no handle when the module can't load", function()
             scriptSearch.load = function()
                 return nil
