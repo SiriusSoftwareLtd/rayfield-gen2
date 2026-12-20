@@ -579,6 +579,12 @@ function SIA:disable()
     self._disabled = true
 end
 
+-- The server's settings once fetched, and whether the fetch is over (a run SIA turned off
+-- never gets them).
+function SIA:config()
+    return self._config, self._config ~= nil or self._disabled
+end
+
 -- ── Kicks: the Roblox error prompt, read once ───────────────────────────────────
 function SIA:_watchKicks()
     task.spawn(function()

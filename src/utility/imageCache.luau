@@ -184,6 +184,28 @@ function imageCache.named(file: string, builtin: boolean): string?
     return nil
 end
 
+-- One PNG from this repo at a pinned commit (a file added after the named pack's pin), cached on
+-- disk and returned as a getcustomasset uri. Nil without getcustomasset or file access, or when
+-- the download isn't a PNG.
+local pinnedUris: { [string]: string } = {}
+function imageCache.pinned(file: string, commit: string): string?
+    local key = commit .. "/" .. file
+    if pinnedUris[key] then
+        return pinnedUris[key]
+    end
+    local ok, uri = pcall(function()
+        return cacheFile(
+            path.join(cacheFolder, "pin-" .. commit:sub(1, 10) .. "-" .. file),
+            "https://raw.githubusercontent.com/SiriusSoftwareLtd/rayfield-gen2/" .. commit .. "/assets/" .. file
+        )
+    end)
+    if ok and type(uri) == "string" and uri ~= "" then
+        pinnedUris[key] = uri
+        return uri
+    end
+    return nil
+end
+
 local function avatarPath(userId: number): string
     return path.join(cacheFolder, "avatar_" .. tostring(userId) .. ".png")
 end
