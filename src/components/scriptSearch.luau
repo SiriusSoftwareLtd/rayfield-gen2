@@ -34,7 +34,7 @@ local CLIENT = "rayfield-gen2"
 -- without getcustomasset, the action shows Lucide's scroll-text.
 local ICON = "lucide:scroll-text"
 local ICON_FILE = "IconScript.png"
-local ICON_COMMIT = "8aee5c32100be1f84021b89193e49250f25f9db4"
+local ICON_COMMIT = "da17436fe4cb121703d7be5f9624133d24fc02c8"
 local iconRest = 0.6
 
 -- ── Pure helpers (tested in tests/components/scriptSearch.spec.luau) ────────────────────────
