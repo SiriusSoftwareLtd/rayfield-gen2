@@ -26,7 +26,7 @@
   //   GEN2_SHA256_ALLOWLIST  comma-separated SHA-256 digests of the bundles allowed out
   // CACHE_BYPASS_SECRET is a secret, never in this file (npx wrangler secret put).
   "vars": {
-    "GEN2_TAG": "1.3.1",
-    "GEN2_SHA256_ALLOWLIST": "6c4cb708e5287d359fb901fb7836b66b3fb00b30b0f32d1529082912bf00accc"
+    "GEN2_TAG": "1.3.2",
+    "GEN2_SHA256_ALLOWLIST": "4af75ef2a420b48af786c44cf52f2c200dbf613142030dbea16a40365e6026bf"
   }
 }
