@@ -13,6 +13,7 @@ local variables = require(utility.variables)
 local filesystem = require(utility.filesystem)
 local constants = require(utility.constants)
 local locale = require(utility.locale)
+local pointer = require(utility.pointer)
 local hapticEngine = require(utility.HapticEngine)
 
 local chrome = {}
@@ -125,7 +126,7 @@ end
 -- past dragThreshold it was a drag, and the window stays shut.
 function chrome.bindCollapsedDrag(window)
     local uis = variables.userInputService
-    local dragging, moved = false, false
+    local dragging, moved = nil, false -- dragging is the InputObject that pressed it
     local grabOffset, grabMouse = Vector2.zero, Vector2.zero
 
     -- main.Position sits in a space shifted from AbsolutePosition by the gui inset, even though
@@ -138,7 +139,7 @@ function chrome.bindCollapsedDrag(window)
     end
 
     window:Connect(window.collapsedInteract.InputBegan, function(input, processed)
-        if processed or not window.hidden or window.animating then
+        if processed or not window.hidden or window.animating or pointer.held(dragging) then
             return
         end
         local inputType = input.UserInputType.Name
@@ -146,20 +147,16 @@ function chrome.bindCollapsedDrag(window)
             return
         end
 
-        dragging, moved = true, false
-        grabMouse = uis:GetMouseLocation()
+        dragging, moved = input, false
+        grabMouse = pointer.position(input)
         grabOffset = window.main.AbsolutePosition + window.main.AbsoluteSize * window.main.AnchorPoint - grabMouse
     end)
 
     window:Connect(uis.InputEnded, function(input)
-        local inputType = input.UserInputType.Name
-        if inputType ~= "MouseButton1" and inputType ~= "Touch" then
+        if not dragging or not pointer.releases(dragging, input) then
             return
         end
-        if not dragging then
-            return
-        end
-        dragging = false
+        dragging = nil
 
         if moved then
             window._collapsedPosition = window.main.Position -- stay where it was put
@@ -173,7 +170,7 @@ function chrome.bindCollapsedDrag(window)
     -- a release that never arrives (alt-tab with the button down) would otherwise leave the
     -- pill stuck to the cursor
     window:Connect(uis.WindowFocusReleased, function()
-        dragging = false
+        dragging = nil
     end)
 
     window:Connect(variables.runService.RenderStepped, function()
@@ -181,11 +178,11 @@ function chrome.bindCollapsedDrag(window)
             return
         end
         if not window.hidden or window.animating then
-            dragging = false -- the grab went stale under us
+            dragging = nil -- the grab went stale under us
             return
         end
 
-        local mouse = uis:GetMouseLocation()
+        local mouse = pointer.position(dragging)
         if not moved and (mouse - grabMouse).Magnitude < dragThreshold then
             return -- still inside the slop: it might yet be a click
         end

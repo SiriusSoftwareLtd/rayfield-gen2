@@ -47,6 +47,33 @@ return function()
             window = nil
         end)
 
+        it("starts with the name and theme in either casing", function()
+            makeWindow()
+            local runService = helpers.services.RunService
+            local isStudio, new = runService.IsStudio, SIA.new
+            local started = {}
+            runService.IsStudio = function()
+                return false
+            end
+            SIA.new = function(opts)
+                table.insert(started, opts)
+                return { window = function() end }
+            end
+
+            local ok, err = pcall(function()
+                window:_siaStart({ Name = "Hub", Theme = "frost" })
+                window:_siaStart({ name = "Hub", theme = {} })
+            end)
+            runService.IsStudio, SIA.new = isStudio, new
+            window._sia = nil
+            assert(ok, err)
+
+            expect(started[1].script.name).to.equal("Hub")
+            expect(started[1].theme).to.equal("frost")
+            expect(started[2].script.name).to.equal("Hub")
+            expect(started[2].theme).to.equal("custom")
+        end)
+
         it("registers elements with their type and tab", function()
             makeWindow()
             local tab = window:CreateTab({ name = "Main" })

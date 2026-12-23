@@ -11,6 +11,7 @@ local image = require(utility.image)
 local functions = require(utility.functions)
 local persistence = require(utility.persistence)
 local path = require(utility.path)
+local pointer = require(utility.pointer)
 local valueEvents = require(utility.valueEvents)
 local constants = require(utility.constants)
 local locale = require(utility.locale)
@@ -912,17 +913,15 @@ function Window:_siaStart(properties)
         return
     end
     local ok, sia = pcall(function()
+        local theme = properties and (properties.theme or properties.Theme)
         return require(script.Parent.Parent.utility.sia).new({
             token = constants.siaToken,
             lib = "gen2",
             libVersion = constants.version,
             subtitle = properties and (properties.subtitle or properties.Subtitle),
-            theme = if typeof(properties and properties.theme) == "string"
-                then properties.theme
-                elseif properties and properties.theme ~= nil then "custom"
-                else "default",
+            theme = if typeof(theme) == "string" then theme elseif theme ~= nil then "custom" else "default",
             script = {
-                name = properties and properties.name,
+                name = properties and (properties.name or properties.Name),
                 id = properties and properties.scriptId,
                 token = properties and properties.scriptToken,
             },
@@ -1039,8 +1038,18 @@ function Window:_persist(control)
     -- the file it's reading (or storm Save once per control)
     self:_siaState(control)
     if control.flag and not control.forgetState and self.configuration.autoSave and not self._loading then
-        task.spawn(self.Save, self)
+        task.spawn(self._autoSave, self)
     end
+end
+
+-- Save the default file, unless it holds settings nothing has read yet. Load writes the held
+-- save once it has read them.
+function Window:_autoSave()
+    if persistence.unread(self) then
+        self._savePending = true
+        return true
+    end
+    return self:Save()
 end
 
 -- Drop a control from the flag registry when its element is removed, so Save/Load and the
@@ -1618,7 +1627,7 @@ end
 -- the bar just glues to wherever main currently is each frame so it never drifts off on its own
 function Window:_bindTopbarDrag()
     local uis = variables.userInputService
-    local dragging = false
+    local dragging = nil -- the InputObject that grabbed it, so other fingers are ignored
     local relative = Vector2.zero
 
     -- main.Position lives in a space shifted from AbsolutePosition by the gui inset, even
@@ -1629,7 +1638,7 @@ function Window:_bindTopbarDrag()
     end
 
     local function getTarget()
-        local position = uis:GetMouseLocation() + relative + offset
+        local position = pointer.position(dragging) + relative + offset
         local x, y = position.X, position.Y
 
         if self.settings and self.settings.keepOnScreen then
@@ -1658,7 +1667,7 @@ function Window:_bindTopbarDrag()
     end
 
     self:Connect(self.topbar.InputBegan, function(input, processed)
-        if processed then
+        if processed or pointer.held(dragging) then
             return
         end
 
@@ -1676,26 +1685,25 @@ function Window:_bindTopbarDrag()
             return
         end
 
-        dragging = true
+        dragging = input
 
         if self.screenGui and self.screenGui.IgnoreGuiInset then
             offset = variables.guiService:GetGuiInset()
         end
 
-        relative = self.main.AbsolutePosition + self.main.AbsoluteSize * self.main.AnchorPoint - uis:GetMouseLocation()
+        relative = self.main.AbsolutePosition + self.main.AbsoluteSize * self.main.AnchorPoint - pointer.position(input)
     end)
 
     self:Connect(uis.InputEnded, function(input)
-        local inputType = input.UserInputType.Name
-        if inputType == "MouseButton1" or inputType == "Touch" then
-            dragging = false
+        if dragging and pointer.releases(dragging, input) then
+            dragging = nil
         end
     end)
 
     -- alt-tabbing with the button still down never delivers InputEnded, so without this the
     -- grab stays armed and the window snaps to the cursor the moment youre back
     self:Connect(uis.WindowFocusReleased, function()
-        dragging = false
+        dragging = nil
     end)
 
     self:Connect(variables.runService.RenderStepped, function()
@@ -1705,8 +1713,8 @@ function Window:_bindTopbarDrag()
 
         -- hidden or mid-animation means the grab went stale under us, so drop it here rather
         -- than let it wake up later and yank the window to wherever the cursor drifted
-        if not self:_interactive() then
-            dragging = false
+        if not self:_interactive() or not pointer.held(dragging) then
+            dragging = nil
             return
         end
 
@@ -2545,7 +2553,12 @@ function Window:Load(name)
     if name ~= nil and (type(name) ~= "string" or name == "") then
         return false
     end
-    return persistence.load(self, name)
+    local loaded = persistence.load(self, name)
+    if self._savePending and not persistence.unread(self) then
+        self._savePending = false
+        self:Save()
+    end
+    return loaded
 end
 
 -- Load a named config and make it the live state autoLoad restores next session. Loading only
@@ -2624,7 +2637,7 @@ function Window:ResetDefaults()
     if not complete or self.unloaded then
         return false, "control"
     end
-    if self.configuration.autoSave and not self:Save() then
+    if self.configuration.autoSave and not self:_autoSave() then
         return false, "save"
     end
     return true, nil

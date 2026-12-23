@@ -43,6 +43,42 @@ return function()
             expect(window.main.Position.X.Offset).to.equal(start.X.Offset + 100)
         end)
 
+        it("keeps the topbar drag on the finger that grabbed it", function()
+            window.settings.reducedMotion = true
+            window.settings.keepOnScreen = false
+            window:Show()
+            local first, second = touch(150, 225), touch(200, 250)
+            window.topbar.InputBegan:Fire(first)
+            frame:Fire(1 / 60)
+            local start = window.main.Position
+            window.topbar.InputBegan:Fire(second)
+            input.InputEnded:Fire(second)
+            input.InputEnded:Fire({ UserInputType = Enum.UserInputType.MouseButton1 })
+            input._setMouseLocation(Vector2.new(600, 600))
+            first.Position = Vector3.new(250, 275, 0)
+            frame:Fire(1 / 60)
+            expect(window.main.Position.X.Offset).to.equal(start.X.Offset + 100)
+            expect(window.main.Position.Y.Offset).to.equal(start.Y.Offset + 50)
+            input.InputEnded:Fire(first)
+            first.Position = Vector3.zero
+            frame:Fire(1 / 60)
+            expect(window.main.Position.X.Offset).to.equal(start.X.Offset + 100)
+        end)
+
+        it("opens the collapsed pill only for the finger that pressed it", function()
+            window.settings.reducedMotion = true
+            window:Show()
+            window:ToggleHide()
+            window.animating = false
+            local first, second = touch(150, 225), touch(400, 400)
+            window.collapsedInteract.InputBegan:Fire(first)
+            window.collapsedInteract.InputBegan:Fire(second)
+            input.InputEnded:Fire(second)
+            expect(window.hidden).to.equal(true)
+            input.InputEnded:Fire(first)
+            expect(window.hidden).to.equal(false)
+        end)
+
         it("stops tracking the mouse when the picker misses a release", function()
             local picker = tab:CreateColorPicker({ name = "Accent", forgetState = true })
             picker:_open()

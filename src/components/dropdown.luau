@@ -1458,6 +1458,12 @@ function Dropdown:Set(value, skipCallback)
     end
 end
 
+-- Save the whole choice, including an option that isn't in the list this session, so it's still
+-- there when the option comes back.
+function Dropdown:_serialize()
+    return table.clone(self._desiredValue)
+end
+
 function Dropdown:_setShown(shown, animate)
     -- Custom reveal: main is a transparent wrapper, so reveal the header card (self.top)
     -- rather than main. The options card fades in on open, not here.
