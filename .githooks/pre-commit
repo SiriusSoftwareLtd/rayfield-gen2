@@ -27,7 +27,7 @@ else
     selene generate-roblox-std >/dev/null
     selene src tests example.client.luau
     rojo sourcemap default.project.json -o sourcemap.json
-    # same pin as the Makefile, so the hook and CI cant typecheck against different defs.
+    # same pin as the Makefile, so the hook and make ci cant typecheck against different defs.
     # the .ref stamp forces a redownload when the pin moves
     LUAU_LSP_REF=$(sed -n 's/^LUAU_LSP_REF ?= //p' Makefile)
     if [ ! -f globalTypes.d.luau ] || [ "$(cat globalTypes.d.luau.ref 2>/dev/null)" != "$LUAU_LSP_REF" ]; then
