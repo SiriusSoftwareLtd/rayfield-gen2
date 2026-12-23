@@ -99,6 +99,7 @@ fi
 
 WORK="$(mktemp -d)"
 cleanup() {
+    cd "$ROOT"
     git -C "$ROOT" worktree remove --force "$WORK/src" >/dev/null 2>&1 || true
     rm -rf "$WORK"
 }
