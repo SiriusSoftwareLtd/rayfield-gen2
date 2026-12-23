@@ -913,15 +913,13 @@ function Window:_siaStart(properties)
         return
     end
     local ok, sia = pcall(function()
+        local theme = properties and (properties.theme or properties.Theme)
         return require(script.Parent.Parent.utility.sia).new({
             token = constants.siaToken,
             lib = "gen2",
             libVersion = constants.version,
             subtitle = properties and (properties.subtitle or properties.Subtitle),
-            theme = if typeof(properties and properties.theme) == "string"
-                then properties.theme
-                elseif properties and properties.theme ~= nil then "custom"
-                else "default",
+            theme = if typeof(theme) == "string" then theme elseif theme ~= nil then "custom" else "default",
             script = {
                 name = properties and (properties.name or properties.Name),
                 id = properties and properties.scriptId,
@@ -1041,9 +1039,9 @@ function Window:_persist(control)
     self:_siaState(control)
     if control.flag and not control.forgetState and self.configuration.autoSave and not self._loading then
         task.spawn(self._autoSave, self)
-
     end
 end
+
 -- Save the default file, unless it holds settings nothing has read yet. Load writes the held
 -- save once it has read them.
 function Window:_autoSave()
