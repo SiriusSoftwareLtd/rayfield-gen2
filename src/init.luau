@@ -10,6 +10,7 @@ local image = require(script.utility.image)
 local locale = require(script.utility.locale)
 local constants = require(script.utility.constants)
 local heartbeat = require(script.utility.heartbeat)
+local liveWindows = require(script.utility.liveWindows)
 local types = require(script.types)
 
 -- re-export public types so consumers can annotate against Rayfield.Window etc
@@ -154,6 +155,17 @@ function rayfield:CreateWindow(properties: types.WindowProps): types.Window
 
     local built = result :: types.Window
     window = built
+
+    -- the same script run again: close the window the last run left open. A script is known by
+    -- its window name and configuration file, so one with neither is never touched
+    local name = if typeof(properties) == "table" then properties.name or (properties :: any).Name else nil
+    local configuration = (built :: any).configuration
+    if typeof(name) == "string" and (configuration.autoSave or configuration.autoLoad) then
+        local _, configPath = built:GetPath()
+        if configPath then
+            liveWindows.claim(rayfield, name, configPath, built)
+        end
+    end
 
     -- a Sentivel heartbeat pinged for as long as this window is up, so the monitor reads whether
     -- anyone is running the script right now. the dev hands over a link; the loop is ours. like

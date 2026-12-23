@@ -27,6 +27,49 @@ return function()
             variables.fontManager.loadFont = originalLoadFont
         end)
 
+        it("closes the window a previous run of the same script left open", function()
+            local properties = {
+                name = "Rerun Hub",
+                configuration = { autoSave = true, fileName = "Rerun", customFolder = "rerunFolder" },
+            }
+            -- the library is loaded once per run; the spec has one copy, so it relabels what the
+            -- earlier windows registered as another load's
+            local function nextRun()
+                for _, entries in (_G :: any).__RAYFIELD_GEN2_WINDOWS or {} do
+                    for _, entry in entries do
+                        entry.owner = {}
+                    end
+                end
+            end
+
+            local first = Rayfield:CreateWindow(properties)
+            local twin = Rayfield:CreateWindow(properties)
+            expect(first.unloaded).never.to.equal(true)
+
+            nextRun()
+            local otherName = Rayfield:CreateWindow({ name = "Other Hub", configuration = properties.configuration })
+            local otherFile = Rayfield:CreateWindow({
+                name = "Rerun Hub",
+                configuration = { autoSave = true, fileName = "Else", customFolder = "rerunFolder" },
+            })
+            local unsaved = Rayfield:CreateWindow({ name = "Rerun Hub" })
+            expect(first.unloaded).never.to.equal(true)
+            expect(twin.unloaded).never.to.equal(true)
+
+            nextRun()
+            window = Rayfield:CreateWindow(properties)
+            expect(first.unloaded).to.equal(true)
+            expect(twin.unloaded).to.equal(true)
+            expect(window.unloaded).never.to.equal(true)
+            expect(otherName.unloaded).never.to.equal(true)
+            expect(otherFile.unloaded).never.to.equal(true)
+            expect(unsaved.unloaded).never.to.equal(true)
+
+            for _, other in { otherName, otherFile, unsaved } do
+                other:Unload()
+            end
+        end)
+
         it("requires every built-in theme", function()
             for _, name in { "default", "amethyst", "cobalt", "ember", "frost", "rose" } do
                 local theme = helpers.requireTheme(name)
