@@ -19,7 +19,7 @@ With both vars unset it falls back to `releases/latest` and logs a warning on ev
 fetch.
 
 Preview reads the rolling `preview` prerelease. It can't be pinned because its assets
-change on every green commit to `dev`, so its responses carry
+change with every preview build of `dev`, so its responses carry
 `x-rayfield-integrity: unverified`.
 
 Both channels refuse a body under 1 KB or one that starts with `<` (a GitHub error page).
@@ -29,10 +29,10 @@ and HSTS.
 ## Releasing a stable version
 
 A new GitHub release no longer reaches players by itself. Landing a new `version.txt` on
-`main` builds and publishes the release as before, then:
+`main` publishes nothing by itself. Then:
 
-1. Open the Release Bundle run in the Actions tab. Its summary gives the bundle's SHA-256
-   and the two var values.
+1. Check out `main` and run `make release` from the repository root. It prints the bundle's
+   SHA-256 and the two var values.
 2. Set `GEN2_TAG` and `GEN2_SHA256_ALLOWLIST` in `wrangler.jsonc` to those values.
 3. Deploy, then check the live copy:
 

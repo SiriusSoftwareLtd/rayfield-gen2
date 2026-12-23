@@ -82,28 +82,29 @@ Then open Roblox Studio, connect the Rojo plugin to the server, and use Play mod
 | `tests/runner/` | Specs for the local runner and coverage instrumentation. |
 | `tests/utility/` | TestEZ specs for shared utility modules. |
 | `tests/run.server.luau` | Roblox Studio TestEZ runner for the test project. |
-| `scripts/run-tests.luau` | CI/local runner for the TestEZ-style spec files and coverage gate. |
+| `scripts/run-tests.luau` | Local runner for the TestEZ-style spec files and coverage gate. |
 | `coverage-baseline.json` | Current measured coverage baseline and known automation gaps. |
 | `example.client.luau` | Example client and manual validation surface. |
-| `Makefile` | Local development and CI command entry points. |
-| `rokit.toml` | Pinned contributor and CI toolchain. |
+| `scripts/publish.sh` | Builds and publishes the stable and preview releases. |
+| `Makefile` | Local development, check and publish command entry points. |
+| `rokit.toml` | Pinned contributor toolchain. |
 | `default.project.json` | Rojo project used for Studio development. |
 | `test.project.json` | Rojo project used for Roblox Studio test runs. |
 | `wax.project.json` | Project definition used for release bundling. |
 | `assets/` | Repository-managed visual assets. |
-| `.github/` | GitHub Actions and community configuration. |
+| `.github/` | Issue and pull request templates. |
 
 Files such as `build/`, `coverage/`, `sourcemap.json`, `roblox.yml`, `globalTypes.d.luau`, `Rayfield Gen2.rbxlx`, and `Rayfield Gen2 Tests.rbxlx` are generated locally and ignored by Git. Do not commit them.
 
 ## Required checks
 
-Before every pull request, run the same gate as GitHub Actions:
+Nothing runs these checks on GitHub. Before every pull request, run the gate yourself:
 
 ```bash
 make ci
 ```
 
-This command is required. `make ci` is an alias for `make check`, and GitHub Actions runs it on every push and pull request after installing the Rokit toolchain. It performs:
+This command is required. `make ci` is an alias for `make check`. `make verify` runs it and then the loader Worker tests (`make worker-test`, Node 24 or later). It performs:
 
 ```bash
 stylua --syntax Luau --check src tests scripts
@@ -127,13 +128,13 @@ make format
 
 Tests live under `tests/components/`, `tests/integration/`, `tests/runner/`, and `tests/utility/` as TestEZ-style `.spec.luau` ModuleScripts. Each spec returns a function and uses TestEZ's `describe`, `it`, `expect`, and lifecycle hooks. Keep spec names ending in `.spec` after Rojo maps them into Studio because the Avant Plugin discovers tests by that suffix.
 
-Run the CI/local unit test path with:
+Run the unit tests with:
 
 ```bash
 make test
 ```
 
-This uses Lune to execute the same spec modules with a small Roblox datatype/service shim, so it can run in CI without opening Roblox Studio.
+This uses Lune to execute the same spec modules with a small Roblox datatype/service shim, so it runs without opening Roblox Studio.
 
 To run the same path with Rayfield logs enabled:
 
@@ -190,7 +191,7 @@ A local Rojo build is an optional but recommended project-mapping check:
 make build
 ```
 
-The release bundle is created automatically from published GitHub releases when the release tag matches `version.txt` and points to a commit on the repository default branch. If your change affects bundling, you can validate it locally with:
+If your change affects bundling, you can validate it locally with:
 
 ```bash
 make bundle
@@ -199,6 +200,18 @@ make bundle
 Neither optional build command replaces the required `make ci` gate.
 
 Use `make serve` for the normal Rojo development server, `make dev` to run Rojo serve alongside source map watching, and `make clean` to remove ignored local outputs.
+
+## Publishing
+
+Maintainers publish from their own machine with a signed-in `gh`. Both commands refuse a dirty tree, build the commit in a fresh checkout, run `make ci` and the Worker tests, and stop on any failure.
+
+```bash
+make release            # version.txt, from a commit on origin/main; does nothing if already released
+make preview            # the rolling preview, from the tip of origin/dev
+make release DRY_RUN=1  # everything except publishing; files land in build/publish/
+```
+
+`make release FORCE=1` rebuilds the assets of a released version, only from the commit its tag is on. A release reaches players once the pin in `worker/wrangler.jsonc` moves to it ([worker/README.md](worker/README.md)).
 
 ## Coding and documentation conventions
 
@@ -245,7 +258,7 @@ Report suspected vulnerabilities privately through [GitHub's private vulnerabili
 4. Run `make ci` and all applicable tests and manual checks.
 5. Open the pull request against `dev`. Complete the selected pull request template with the change, motivation, user impact, validation, compatibility notes, UI evidence for UI changes, and any follow-up work.
 6. Link the pull request to its issue with a closing keyword, for example `Closes #42`. Use `Refs #42` when the pull request should not close the issue.
-7. Respond to review feedback and keep CI passing. Prefer follow-up commits during active review; maintainers may squash when merging.
+7. Respond to review feedback and keep `make verify` passing. Prefer follow-up commits during active review; maintainers may squash when merging.
 
 Every behavior change must include tests where practical and documentation when it changes public APIs, configuration, examples, or user-visible behavior. Standalone public documentation changes belong in [`SiriusSoftwareLtd/docs`](https://github.com/SiriusSoftwareLtd/docs); link companion documentation work in the pull request when a code change affects public docs. Documentation-only changes should still verify links and commands against the current repository.
 

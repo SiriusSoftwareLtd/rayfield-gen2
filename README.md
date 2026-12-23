@@ -22,7 +22,7 @@ tab:CreateToggle({
 })
 ```
 
-Use [stable](https://docs.sirius.menu/rayfield-gen2/getting-started) for published scripts. [Preview](https://docs.sirius.menu/rayfield-gen2/preview) follows successful builds of `dev`. The first line of each bundle identifies its version and commit.
+Use [stable](https://docs.sirius.menu/rayfield-gen2/getting-started) for published scripts. [Preview](https://docs.sirius.menu/rayfield-gen2/preview) is built from `dev`. The first line of each bundle identifies its version and commit.
 
 ## Named icons
 

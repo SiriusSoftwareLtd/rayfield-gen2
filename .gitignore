@@ -14,7 +14,7 @@
 /coverage/
 /sourcemap.json
 
-# Generated tooling defs (created in CI / locally on demand)
+# Generated tooling defs (created on demand)
 /roblox.yml
 /globalTypes.d.luau
 /globalTypes.d.luau.ref
