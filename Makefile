@@ -40,7 +40,7 @@ GLOBAL_TYPES_URL ?= https://raw.githubusercontent.com/JohnnyMorganz/luau-lsp/$(L
 GLOBAL_TYPES_STAMP ?= $(GLOBAL_TYPES).ref
 COVERAGE_THRESHOLD ?= 70
 
-.PHONY: help install hooks ci check verify worker-test release preview test test-verbose coverage coverage-baseline testez-model test-place format format-check lint typecheck build bundle serve sourcemap-watch dev clean
+.PHONY: help install hooks ci check verify worker-test release test test-verbose coverage coverage-baseline testez-model test-place format format-check lint typecheck build bundle serve sourcemap-watch dev clean
 
 help:
 	@echo Rayfield Gen2 Make targets:
@@ -50,8 +50,7 @@ help:
 	@echo   check      Alias for the required CI gate
 	@echo   verify     Run the CI gate and the loader Worker tests
 	@echo   worker-test  Run the loader Worker tests, Node 24 or later
-	@echo   release    Publish version.txt from origin/main, with optional DRY_RUN=1 or FORCE=1
-	@echo   preview    Publish the rolling preview from origin/dev, with optional DRY_RUN=1
+	@echo   release    Publish version.txt from origin/main, with optional DRY_RUN=1, LOCAL=1 or FORCE=1
 	@echo   test       Run unit tests and enforce coverage for CI/local validation
 	@echo   test-verbose  Run unit tests with Rayfield logs enabled
 	@echo   coverage   Run tests and write coverage reports
@@ -91,10 +90,7 @@ worker-test:
 	node --test "worker/test/*.test.ts"
 
 release:
-	scripts/publish.sh release $(if $(DRY_RUN),--dry-run) $(if $(FORCE),--force)
-
-preview:
-	scripts/publish.sh preview $(if $(DRY_RUN),--dry-run)
+	scripts/publish.sh $(if $(DRY_RUN),--dry-run) $(if $(LOCAL),--local) $(if $(FORCE),--force)
 
 test:
 	$(LUNE) run scripts/run-tests.luau -- --coverage-threshold=$(COVERAGE_THRESHOLD)

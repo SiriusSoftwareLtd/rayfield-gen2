@@ -1,8 +1,8 @@
 // sirius.menu/gen2          -> the pinned stable release
 // sirius.menu/gen2-preview  -> the rolling preview build
 //
-// Both channels fetch a release asset from GitHub and hand it back as plain text for a
-// Roblox HTTP client to loadstring. Every executor that loads Rayfield Gen2 runs whatever
+// Stable fetches a release asset from GitHub and preview fetches Cloudflare's build of dev.
+// Both are handed back as plain text for a Roblox HTTP client to loadstring. Every executor that loads Rayfield Gen2 runs whatever
 // this Worker returns, so what it fetches is pinned and checked:
 //
 //   GEN2_TAG               the release tag stable serves, e.g. "1.2.0". The asset is read
@@ -17,8 +17,8 @@
 // missing or unusable digest for a pinned tag) fails closed with a 502. Only with both vars unset does stable fall back to `releases/latest`, the
 // newest release that is not a prerelease, with a warning logged on every origin fetch.
 //
-// Preview reads a rolling `preview` tag whose assets are replaced on every build, so it
-// cannot be pinned. It gets the same shape check and says it is unverified in a header.
+// Preview reads the newest build of dev from Cloudflare Pages (project gen2-builds, built
+// by scripts/build-bundle.sh on every push), so it cannot be pinned. It gets the same shape check and says it is unverified in a header.
 // The bundle stamps its version and commit into its header, so a report from a preview
 // user still points at an exact commit.
 
@@ -31,6 +31,7 @@ interface Env {
 
 const OWNER_REPO = "SiriusSoftwareLtd/rayfield-gen2";
 const RELEASES = `https://github.com/${OWNER_REPO}/releases`;
+const PREVIEW_BUILD = "https://dev.gen2-builds.pages.dev";
 
 // How long a copy is served before GitHub is asked again.
 const FRESH_SECONDS = 300;
@@ -118,7 +119,7 @@ function planStable(env: Env): Plan {
 }
 
 function planPreview(): Plan {
-  return { ok: true, asset: `${RELEASES}/download/preview/bundled.luau`, ref: "preview", source: "releases/preview", allowlist: null };
+  return { ok: true, asset: `${PREVIEW_BUILD}/bundled.luau`, ref: "dev", source: "builds/dev", allowlist: null };
 }
 
 async function sha256Hex(body: string): Promise<string> {

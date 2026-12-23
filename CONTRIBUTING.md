@@ -85,7 +85,8 @@ Then open Roblox Studio, connect the Rojo plugin to the server, and use Play mod
 | `scripts/run-tests.luau` | Local runner for the TestEZ-style spec files and coverage gate. |
 | `coverage-baseline.json` | Current measured coverage baseline and known automation gaps. |
 | `example.client.luau` | Example client and manual validation surface. |
-| `scripts/publish.sh` | Builds and publishes the stable and preview releases. |
+| `scripts/build-bundle.sh` | Checks a commit and builds its bundle. Cloudflare runs it on every push to `main` and `dev`. |
+| `scripts/publish.sh` | Publishes a stable release. |
 | `Makefile` | Local development, check and publish command entry points. |
 | `rokit.toml` | Pinned contributor toolchain. |
 | `default.project.json` | Rojo project used for Studio development. |
@@ -203,15 +204,18 @@ Use `make serve` for the normal Rojo development server, `make dev` to run Rojo 
 
 ## Publishing
 
-Maintainers publish from their own machine with a signed-in `gh`. Both commands refuse a dirty tree, build the commit in a fresh checkout, run `make ci` and the Worker tests, and stop on any failure.
+Cloudflare Pages (project `gen2-builds`) runs `scripts/build-bundle.sh` on every push to `main` and `dev`: `make ci`, the Worker tests, then the bundle. A failed check leaves the last good build in place.
+
+- **Preview:** the newest build of `dev`. `sirius.menu/gen2-preview` serves it within about five minutes. There is nothing to run.
+- **Release:** `make release` takes Cloudflare's build of the `main` commit you have checked out, checks its digest, tags the commit and creates the GitHub release. It needs only `git`, `curl` and a signed-in `gh`, on any computer.
 
 ```bash
 make release            # version.txt, from a commit on origin/main; does nothing if already released
-make preview            # the rolling preview, from the tip of origin/dev
 make release DRY_RUN=1  # everything except publishing; files land in build/publish/
+make release LOCAL=1    # builds on this computer instead, if Cloudflare is unavailable
 ```
 
-`make release FORCE=1` rebuilds the assets of a released version, only from the commit its tag is on. A release reaches players once the pin in `worker/wrangler.jsonc` moves to it ([worker/README.md](worker/README.md)).
+`make release FORCE=1` replaces the files of a released version, only from the commit its tag is on. A release reaches players once the pin in `worker/wrangler.jsonc` moves to it ([worker/README.md](worker/README.md)).
 
 ## Coding and documentation conventions
 
