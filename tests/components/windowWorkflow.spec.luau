@@ -1399,6 +1399,116 @@ return function()
             error("Missing dialog action " .. name)
         end
 
+        -- a player's file from an earlier session, and the window a re-run builds over it
+        local function savedSession()
+            local w = newWindow(false)
+            local tab = w:CreateTab({ name = "Main" })
+            tab:CreateToggle({ name = "AutoFarm", flag = "AutoFarm" }):Set(true)
+            tab:CreateSlider({ name = "Speed", flag = "Speed", range = { 0, 100 }, value = 16 }):Set(90)
+            local _, fullPath = w:GetPath()
+            w:Unload()
+            return fullPath
+        end
+
+        local function buildFarm(w)
+            local tab = w:CreateTab({ name = "Main" })
+            return tab:CreateToggle({ name = "AutoFarm", flag = "AutoFarm", value = false }), tab
+        end
+
+        local function stored(fullPath)
+            return game:GetService("HttpService"):JSONDecode(files[fullPath])
+        end
+
+        it("leaves a saved file alone when a script sets a value before autoLoad", function()
+            local fullPath = savedSession()
+            local before = files[fullPath]
+
+            local w = newWindow(true)
+            local toggle, tab = buildFarm(w)
+            toggle:Set(false)
+            tab:CreateToggle({ name = "New", flag = "New" }):Set(true)
+            expect(files[fullPath]).to.equal(before)
+
+            w:Show()
+            expect(toggle.value).to.equal(true)
+            -- the held save runs once the file has been read: unbuilt and new flags both kept
+            expect(stored(fullPath).AutoFarm).to.equal(true)
+            expect(stored(fullPath).Speed).to.equal(90)
+            expect(stored(fullPath).New).to.equal(true)
+        end)
+
+        it("saves on a first run, before and after the window opens", function()
+            local w = newWindow(true)
+            local toggle = buildFarm(w)
+            local _, fullPath = w:GetPath()
+
+            toggle:Set(true)
+            expect(stored(fullPath).AutoFarm).to.equal(true)
+            w:Show()
+            toggle:Set(false)
+            expect(stored(fullPath).AutoFarm).to.equal(false)
+        end)
+
+        it("holds autosaves for a script that calls window:Load() itself", function()
+            local fullPath = savedSession()
+            local before = files[fullPath]
+
+            local w = newWindow(false)
+            local toggle = buildFarm(w)
+            toggle:Set(false)
+            w:Show()
+            toggle:Set(false)
+            expect(files[fullPath]).to.equal(before)
+
+            expect(w:Load()).to.equal(true)
+            expect(toggle.value).to.equal(true)
+            expect(stored(fullPath).Speed).to.equal(90)
+            toggle:Set(false)
+            expect(stored(fullPath).AutoFarm).to.equal(false)
+        end)
+
+        it("does not reset over a saved file nothing has read", function()
+            local fullPath = savedSession()
+            local before = files[fullPath]
+
+            local w = newWindow(true)
+            buildFarm(w)
+            expect(w:ResetDefaults()).to.equal(true)
+            expect(files[fullPath]).to.equal(before)
+        end)
+
+        it("still backs up a corrupt file, then saves as usual", function()
+            local fullPath = savedSession()
+            files[fullPath] = "{not json"
+
+            local w = newWindow(true)
+            local toggle = buildFarm(w)
+            toggle:Set(true)
+            expect(files[fullPath]).to.equal("{not json")
+
+            w:Show()
+            local backup = string.gsub(fullPath, "%.rfld$", " (Incorrect Format).rfld")
+            expect(files[backup]).to.equal("{not json")
+            expect(stored(fullPath).AutoFarm).to.equal(true)
+        end)
+
+        it("saves again after a read that fails", function()
+            local fullPath = savedSession()
+            local before = files[fullPath]
+            filesystem.readfile = function()
+                error("denied")
+            end
+
+            local w = newWindow(true)
+            local toggle = buildFarm(w)
+            toggle:Set(false)
+            expect(files[fullPath]).to.equal(before)
+
+            w:Show()
+            toggle:Set(true)
+            expect(stored(fullPath).AutoFarm).to.equal(true)
+        end)
+
         it("confirms overwriting a saved name, including sanitized collisions", function()
             local w = newWindow(false)
             local toggle = w:CreateTab({ name = "General" }):CreateToggle({ name = "Effects" })

@@ -33,7 +33,15 @@ type ConfigWindow = {
     _loading: boolean?,
     _loadedConfig: { [string]: unknown }?,
     _loadedConfigPath: string?,
+    _seenConfigPaths: { [string]: boolean }?,
 }
+
+-- A path is seen once this session has written it or tried to read it.
+local function markSeen(window: ConfigWindow, fullPath: string)
+    local seen = window._seenConfigPaths or {}
+    seen[fullPath] = true
+    window._seenConfigPaths = seen
+end
 
 function persistenceConfig.getPath(window: ConfigWindow, name: unknown?): (string?, string?)
     return paths.getConfigPath(window, name)
@@ -41,7 +49,7 @@ end
 
 -- Use the same resolved path as save, including names missing from listfiles.
 -- An inconclusive check must never silently overwrite a file.
-function persistenceConfig.exists(window: ConfigWindow, name: string): boolean?
+function persistenceConfig.exists(window: ConfigWindow, name: string?): boolean?
     local _, fullPath = persistenceConfig.getPath(window, name)
     if not fullPath or typeof(filesystem.isfile) ~= "function" then
         return nil
@@ -56,6 +64,17 @@ function persistenceConfig.exists(window: ConfigWindow, name: string): boolean?
         end
     end
     return false
+end
+
+-- True while the default file is on disk and nothing has read it yet, so an autosave would
+-- replace the player's settings with whatever the script just built. A file API that can't
+-- answer counts as no file.
+function persistenceConfig.unread(window: ConfigWindow): boolean
+    local _, fullPath = persistenceConfig.getPath(window)
+    if not fullPath or (window._seenConfigPaths and window._seenConfigPaths[fullPath]) then
+        return false
+    end
+    return persistenceConfig.exists(window) == true
 end
 
 function persistenceConfig.save(window: ConfigWindow, name: unknown?): boolean
@@ -112,6 +131,8 @@ function persistenceConfig.save(window: ConfigWindow, name: unknown?): boolean
         log.warn("Rayfield: Failed to save configuration - " .. tostring(err))
         return false
     end
+
+    markSeen(window, fullPath)
 
     -- the file we just wrote is now the truth, so later carry-forwards use current values,
     -- not the ones from load time; without this an element torn down after a change would
@@ -175,6 +196,9 @@ function persistenceConfig.load(window: ConfigWindow, name: unknown?): boolean
     if typeof(filesystem.isfile) ~= "function" then
         return false
     end
+
+    -- marked before reading: a file that turns out unreadable mustn't hold autosaves forever
+    markSeen(window, fullPath)
 
     local parsedFlags, raw = decodeFile(fullPath)
 

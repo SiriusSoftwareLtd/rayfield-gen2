@@ -1039,9 +1039,19 @@ function Window:_persist(control)
     -- the file it's reading (or storm Save once per control)
     self:_siaState(control)
     if control.flag and not control.forgetState and self.configuration.autoSave and not self._loading then
-        task.spawn(self.Save, self)
+        task.spawn(self._autoSave, self)
     end
 end
+-- Save the default file, unless it holds settings nothing has read yet. Load writes the held
+-- save once it has read them.
+function Window:_autoSave()
+    if persistence.unread(self) then
+        self._savePending = true
+        return true
+    end
+    return self:Save()
+end
+
 
 -- Drop a control from the flag registry when its element is removed, so Save/Load and the
 -- Flags view never touch a destroyed instance.
@@ -2545,7 +2555,12 @@ function Window:Load(name)
     if name ~= nil and (type(name) ~= "string" or name == "") then
         return false
     end
-    return persistence.load(self, name)
+    local loaded = persistence.load(self, name)
+    if self._savePending and not persistence.unread(self) then
+        self._savePending = false
+        self:Save()
+    end
+    return loaded
 end
 
 -- Load a named config and make it the live state autoLoad restores next session. Loading only
@@ -2624,7 +2639,7 @@ function Window:ResetDefaults()
     if not complete or self.unloaded then
         return false, "control"
     end
-    if self.configuration.autoSave and not self:Save() then
+    if self.configuration.autoSave and not self:_autoSave() then
         return false, "save"
     end
     return true, nil

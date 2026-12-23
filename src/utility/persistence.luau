@@ -14,6 +14,7 @@ persistence.getPath = config.getPath
 persistence.exists = config.exists
 persistence.save = config.save
 persistence.load = config.load
+persistence.unread = config.unread
 persistence.applyTo = config.applyTo
 persistence.list = config.list
 persistence.delete = config.delete
