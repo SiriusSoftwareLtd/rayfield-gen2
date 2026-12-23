@@ -3,6 +3,7 @@
   "name": "gen2-loadstring",
   "main": "src/index.ts",
   "compatibility_date": "2026-04-01",
+  "observability": { "enabled": true, "head_sampling_rate": 0.1 },
 
   // Two paths, one Worker. The stable route already existed; the preview route
   // is the same code reading a different release.
