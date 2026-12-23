@@ -50,8 +50,8 @@ help:
 	@echo   check      Alias for the required CI gate
 	@echo   verify     Run the CI gate and the loader Worker tests
 	@echo   worker-test  Run the loader Worker tests, Node 24 or later
-	@echo   release    Publish version.txt from origin/main; DRY_RUN=1, FORCE=1
-	@echo   preview    Publish the rolling preview from origin/dev; DRY_RUN=1
+	@echo   release    Publish version.txt from origin/main, with optional DRY_RUN=1 or FORCE=1
+	@echo   preview    Publish the rolling preview from origin/dev, with optional DRY_RUN=1
 	@echo   test       Run unit tests and enforce coverage for CI/local validation
 	@echo   test-verbose  Run unit tests with Rayfield logs enabled
 	@echo   coverage   Run tests and write coverage reports
