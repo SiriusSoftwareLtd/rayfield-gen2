@@ -1509,6 +1509,29 @@ return function()
             expect(stored(fullPath).AutoFarm).to.equal(true)
         end)
 
+        it("keeps a saved dropdown choice whose option isn't listed this session", function()
+            local function pick(options)
+                local w = newWindow(true)
+                local tab = w:CreateTab({ name = "Main" })
+                local drop = tab:CreateDropdown({ name = "Pick", flag = "Pick", options = options })
+                return w, drop, tab
+            end
+
+            local first, chosen = pick({ "Alpha", "Gamma" })
+            first:Show()
+            chosen:Set("Gamma")
+            local _, fullPath = first:GetPath()
+            first:Unload()
+
+            local w, drop, tab = pick({ "Alpha", "Beta" })
+            w:Show()
+            tab:CreateToggle({ name = "Other", flag = "Other" }):Set(true)
+            expect(stored(fullPath).Pick[1]).to.equal("Gamma")
+
+            drop:Add("Gamma")
+            expect(drop.value[1]).to.equal("Gamma")
+        end)
+
         it("confirms overwriting a saved name, including sanitized collisions", function()
             local w = newWindow(false)
             local toggle = w:CreateTab({ name = "General" }):CreateToggle({ name = "Effects" })
