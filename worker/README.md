@@ -5,9 +5,9 @@ The Worker behind the two loadstring URLs.
 | URL | Serves |
 |---|---|
 | `sirius.menu/gen2` | the stable release pinned in `wrangler.jsonc` |
-| `sirius.menu/gen2-preview` | the rolling preview build, cut from `dev` |
+| `sirius.menu/gen2-preview` | the newest build of `dev` |
 
-Both read `bundled.luau` from a GitHub release. `www.sirius.menu` serves the same paths
+Stable reads `bundled.luau` from a GitHub release, preview from Cloudflare Pages. `www.sirius.menu` serves the same paths
 and shares the same cache entries.
 
 Stable reads `releases/download/<GEN2_TAG>/bundled.luau` and only serves a body whose
@@ -18,8 +18,8 @@ tag, a pinned tag without an allowlist or a list with no valid digest returns 50
 With both vars unset it falls back to `releases/latest` and logs a warning on every
 fetch.
 
-Preview reads the rolling `preview` prerelease. It can't be pinned because its assets
-change with every preview build of `dev`, so its responses carry
+Preview reads the newest build of `dev` from `dev.gen2-builds.pages.dev`. It can't be
+pinned because it changes with every push to `dev`, so its responses carry
 `x-rayfield-integrity: unverified`.
 
 Both channels refuse a body under 1 KB or one that starts with `<` (a GitHub error page).

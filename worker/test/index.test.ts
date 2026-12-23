@@ -203,7 +203,7 @@ describe("preview channel", () => {
     upstream(() => new Response(OTHER));
     const res = await get("https://sirius.menu/gen2-preview", PINNED);
     assert.equal(res.status, 200);
-    assert.deepEqual(fetched, ["https://github.com/SiriusSoftwareLtd/rayfield-gen2/releases/download/preview/bundled.luau"]);
+    assert.deepEqual(fetched, ["https://dev.gen2-builds.pages.dev/bundled.luau"]);
     assert.equal(res.headers.get("x-rayfield-integrity"), "unverified");
     assertSecured(res);
   });
