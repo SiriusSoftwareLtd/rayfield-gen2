@@ -41,6 +41,8 @@ make bundle
 
 COMMIT="$(git rev-parse HEAD)"
 SHORT="${COMMIT:0:8}"
+# the commit's year, so rebuilding a commit gives the same file
+YEAR="$(git show -s --format=%cd --date=format:%Y HEAD)"
 VERSION="$(tr -d '[:space:]' <version.txt)"
 [ -n "$VERSION" ] || die "version.txt is empty"
 
@@ -55,7 +57,7 @@ mkdir -p "$OUT"
         printf -- '-- loadstring(game:HttpGet("https://sirius.menu/gen2-preview"))()\n'
     fi
     printf -- '--\n'
-    printf -- '-- Copyright (c) 2026-2027 Corridon Capital\n'
+    printf -- '-- Copyright (c) 2026-%s Corridon Capital\n' "$YEAR"
     printf -- '-- This Source Code Form is subject to the terms of the Mozilla Public\n'
     printf -- '-- License, v. 2.0. If a copy of the MPL was not distributed with this\n'
     printf -- '-- file, You can obtain one at https://mozilla.org/MPL/2.0/.\n'
