@@ -24,7 +24,7 @@ local imageCache = require(utility.imageCache)
 local scriptSearch = {}
 
 -- The Rayfield commit that has scriptsearch.lua.
-local SCRIPTSEARCH_COMMIT = "93a15484026fa46151d5ad9003c734fcff9303f3"
+local SCRIPTSEARCH_COMMIT = "afa697380baa8c292e6130633ccb3e7b55fc6dff"
 scriptSearch.URL = "https://raw.githubusercontent.com/SiriusSoftwareLtd/Rayfield/"
     .. SCRIPTSEARCH_COMMIT
     .. "/scriptsearch.lua"
