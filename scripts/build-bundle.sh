@@ -57,7 +57,7 @@ mkdir -p "$OUT"
         printf -- '-- loadstring(game:HttpGet("https://sirius.menu/gen2-preview"))()\n'
     fi
     printf -- '--\n'
-    printf -- '-- Copyright (c) 2026-%s Corridon Capital\n' "$YEAR"
+    printf -- '-- Copyright (c) 2026-%s Sirius International Limited\n' "$YEAR"
     printf -- '-- This Source Code Form is subject to the terms of the Mozilla Public\n'
     printf -- '-- License, v. 2.0. If a copy of the MPL was not distributed with this\n'
     printf -- '-- file, You can obtain one at https://mozilla.org/MPL/2.0/.\n'
