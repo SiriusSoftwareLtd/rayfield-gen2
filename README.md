@@ -52,4 +52,4 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for setup, Studio testing and pull reques
 
 [Mozilla Public License 2.0](LICENSE). The [icon catalog](https://github.com/SiriusSoftwareLtd/rayfield-gen2/tree/icon-assets) lists each provider’s license.
 
-Copyright (c) 2026-2027 Corridon Capital.
+Copyright (c) 2026-2027 Sirius International Limited.
